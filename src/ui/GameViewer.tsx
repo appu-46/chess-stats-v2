@@ -32,6 +32,7 @@ import {
 } from '../helpers/gameReplay'
 import { PLATFORM_LABELS } from '../helpers/platform'
 import { RESULT_COLORS, SideDot } from './GameResult'
+import PlayerHoverCard from './PlayerHoverCard'
 import type { ReactNode } from 'react'
 import type { EndReason, Replay } from '../helpers/gameReplay'
 import type { TransformedGame } from '../helpers/transformGame'
@@ -78,6 +79,7 @@ const PlayerBar = styled.div`
 `
 
 const PlayerName = styled.span`
+  display: flex;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -341,6 +343,7 @@ function GameViewer({
   username,
   platform,
   shareUrl,
+  onClose,
 }: {
   game: TransformedGame
   // The player whose games these are: the board starts from their side.
@@ -348,6 +351,8 @@ function GameViewer({
   platform: Platform
   // The address on this site that reopens the game.
   shareUrl: string
+  // Closes the popup, as a player's name is followed to their profile.
+  onClose?: () => void
 }) {
   const [copied, setCopied] = useState(false)
 
@@ -471,13 +476,22 @@ function GameViewer({
 
   function playerBar(side: 'white' | 'black') {
     const clock = clocks[side]
+    const name = side === 'white' ? game.whitePlayer : game.blackPlayer
+    const rating = side === 'white' ? game.WhiteElo : game.BlackElo
     return (
       <PlayerBar>
         <SideDot $side={side} title={side === 'white' ? 'White' : 'Black'} />
         <PlayerName>
-          {side === 'white' ? game.whitePlayer : game.blackPlayer}
+          <PlayerHoverCard
+            username={name}
+            platform={platform}
+            timeClass={game.time_class}
+            gameRating={rating ? Number(rating) : null}
+            onOpen={onClose}
+            fallback={name}
+          />
         </PlayerName>
-        <Muted>{side === 'white' ? game.WhiteElo : game.BlackElo}</Muted>
+        <Muted>{rating}</Muted>
         {clock && (
           <Clock $active={!atEnd && toMove === side}>
             {formatClock(clock)}

@@ -33,10 +33,26 @@ const FooterText = styled.span`
   opacity: 0.7;
 `
 
+// The app's version, from package.json: one faint line under the copyright.
+const Version = styled.span`
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  opacity: 0.5;
+`
+
 const SocialLinks = styled.div`
   display: flex;
   align-items: center;
   gap: 1.1rem;
+`
+
+// Sets the name apart from the icons.
+const Divider = styled.span`
+  width: 1px;
+  height: 0.9rem;
+  background: currentColor;
+  opacity: 0.35;
 `
 
 const SocialLink = styled.a`
@@ -84,6 +100,7 @@ function Footer() {
           >
             <FaSquareXTwitter />
           </SocialLink>
+          <Divider aria-hidden />
           <FooterText as="span" style={{ fontSize: '0.85rem' }}>
             Abhishek Prajapati
           </FooterText>
@@ -91,6 +108,7 @@ function Footer() {
         <FooterText>
           © {new Date().getFullYear()} Chess Stats. All rights reserved.
         </FooterText>
+        <Version>v{__APP_VERSION__}</Version>
       </FooterContent>
     </StyledFooter>
   )

@@ -73,6 +73,7 @@ function GameViewerModal({
             username={username}
             platform={platform}
             shareUrl={shareUrl}
+            onClose={onClose}
           />
         </Suspense>
       )}

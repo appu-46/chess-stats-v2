@@ -1,7 +1,15 @@
+import { readFileSync } from 'node:fs'
 import { configDefaults, defineConfig } from 'vitest/config'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import type { Plugin } from 'vite'
+
+// The app's version, shown in the footer. Bumped by hand in package.json:
+// major for a revamp, minor for a big feature, patch for fixes and small
+// additions.
+const { version } = JSON.parse(
+  readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+) as { version: string }
 
 // The deployed address. Netlify sets URL on every build (the site's main
 // address); local builds and the dev server use localhost.
@@ -53,6 +61,9 @@ function siteMeta(): Plugin {
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [viteReact(), tailwindcss(), siteMeta()],
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+  },
   server: {
     // The same proxy as netlify.toml's, for chess.com's ranks 51-100.
     proxy: {
