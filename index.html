@@ -37,16 +37,27 @@
 
     <!-- Visitor counts (chess-statsv2.goatcounter.com). Pages are counted by
          path only, so filters like ?tc=rapid don't split them. count.js
-         counts the first load and skips localhost; src/main.tsx counts
-         navigations inside the app. -->
+         counts the first load; src/main.tsx counts navigations inside the
+         app, and does nothing when count.js isn't loaded.
+         Only real visits to the live site are counted. Not counted:
+         - other addresses: localhost, Netlify deploy previews, branch
+           deploys (%SITE_URL% is the live address, see vite.config.ts);
+         - automated browsers (Playwright, Puppeteer, Selenium, AI agents
+           testing the site), which set navigator.webdriver;
+         - a browser opted out by opening the site once with
+           #toggle-goatcounter on the end of the address (count.js keeps
+           that in localStorage; the same address turns it back on). -->
     <script>
       window.goatcounter = { path: () => location.pathname }
+      if (location.origin === '%SITE_URL%' && !navigator.webdriver) {
+        const script = document.createElement('script')
+        script.async = true
+        script.src = '//gc.zgo.at/count.js'
+        script.dataset.goatcounter =
+          'https://chess-statsv2.goatcounter.com/count'
+        document.head.appendChild(script)
+      }
     </script>
-    <script
-      data-goatcounter="https://chess-statsv2.goatcounter.com/count"
-      async
-      src="//gc.zgo.at/count.js"
-    ></script>
   </head>
   <body>
     <div id="app"></div>
