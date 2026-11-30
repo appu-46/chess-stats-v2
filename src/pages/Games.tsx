@@ -10,17 +10,20 @@ import {
 import dayjs from 'dayjs'
 import { useEffect, useRef, useState } from 'react'
 
-import { FaChevronLeft, FaChevronRight } from 'react-icons/fa6'
-import { FaChartPie, FaGamepad, FaShieldAlt } from 'react-icons/fa'
+import { FaChevronDown, FaChevronLeft, FaChevronRight } from 'react-icons/fa6'
+import { FaChartPie, FaGamepad } from 'react-icons/fa'
 import { MdGames } from 'react-icons/md'
 import { SiTarget } from 'react-icons/si'
 import { FiArrowLeft } from 'react-icons/fi'
 import { TbPlayerPlay } from 'react-icons/tb'
+import { Modal } from '@mantine/core'
 import useProfile from '../hooks/useProfile'
 import usePlatform from '../hooks/usePlatform'
 import { platformSearch } from '../helpers/platform'
 import useArchiveMonths from '../hooks/useArchiveMonths'
 import useGames from '../hooks/useGames'
+import { brandModalStyles } from '../ui/modalStyles'
+import ActivityCalendar from '../ui/ActivityCalendar'
 import { useProgressiveTransform } from '../hooks/useProgressiveTransform'
 import Spinner from '../ui/Spinner'
 import { listHeaderStyles } from '../ui/listHeaderStyles'
@@ -442,45 +445,37 @@ const EmptyFilter = styled.p`
   opacity: 0.6;
 `
 
-// ─── InputGames styled components ─────────────────────────────────────────────
+// ─── YearView styled components ─────────────────────────────────────────────
 
-const SelectMonthPage = styled.div`
+const YearPage = styled.div`
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1.5rem;
+  gap: 1.1rem;
   min-height: 100vh;
+  /* Beside the sidebar, the page area pads only its left side; match it
+     on the right so the wide layout doesn't run into the screen's edge.
+     Phones already pad both sides. */
+  @media (min-width: 769px) {
+    padding-right: 1rem;
+  }
 `
 
-// Same width as the picker below, so the header lines up with it.
-const MonthHeaderSlot = styled.div`
+// The header and the grid share one width; wide, so the year's squares
+// are big enough to read and click.
+const HeaderSlot = styled.div`
   width: 100%;
-  max-width: 36rem;
+  max-width: 88rem;
   padding-top: 0.5rem;
 `
 
-const PickerCard = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  padding: 2rem;
-  border-radius: 1.5rem;
+// A clear step down from the header, without drifting away from it.
+const GridSlot = styled.div`
   width: 100%;
-  margin: 0.05rem;
-  max-width: 36rem;
-  background: rgb(0, 0, 0, 0.2);
-  border: 1px solid transparent;
-  background-clip: padding-box;
-  box-shadow:
-    0 0 0 1px var(--brand-ring),
-    0 0 40px var(--brand-ring-faint),
-    0 8px 32px rgba(0, 0, 0, 0.4);
+  max-width: 88rem;
 
-  [data-mantine-color-scheme='light'] & {
-    background: rgb(255, 255, 255, 0.3);
-    box-shadow:
-      0 0 0 1px var(--brand-ring),
-      0 8px 32px rgba(0, 0, 0, 0.1);
+  @media (min-width: 769px) {
+    margin-top: 1.25rem;
   }
 `
 
@@ -488,7 +483,7 @@ const YearNav = styled.div`
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 1.5rem;
+  gap: 0.75rem;
 `
 
 const YearNavButton = styled.button`
@@ -527,26 +522,54 @@ const YearNavButton = styled.button`
   }
 `
 
-const YearDisplay = styled.div`
-  font-size: 1.4rem;
+// The year itself: opens the list of the player's years.
+const YearDisplay = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.9rem;
+  border-radius: 0.75rem;
+  border: 1px solid transparent;
+  background: none;
+  cursor: pointer;
+  font-size: 1.2rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: #fff;
-  min-width: 5rem;
-  text-align: center;
+  transition: all 0.15s;
+
+  svg {
+    opacity: 0.5;
+  }
+
+  &:hover,
+  &:focus-visible {
+    border-color: var(--brand-border);
+    background: rgba(255, 255, 255, 0.05);
+
+    svg {
+      opacity: 1;
+    }
+  }
 
   [data-mantine-color-scheme='light'] & {
     color: #0f172a;
+
+    &:hover,
+    &:focus-visible {
+      background: rgba(0, 0, 0, 0.04);
+    }
   }
 `
 
-const MonthGrid = styled.div`
+const YearGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 0.6rem;
 `
 
 const MonthButton = styled.button<{ $selected: boolean; $disabled: boolean }>`
-  padding: 0.65rem 0;
+  padding: 0.55rem 0;
   border-radius: 0.6rem;
   font-size: 0.95rem;
   font-weight: 500;
@@ -593,19 +616,6 @@ const MonthButton = styled.button<{ $selected: boolean; $disabled: boolean }>`
   }
 `
 
-const FooterNote = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  font-size: 0.8rem;
-  color: rgba(255, 255, 255, 0.35);
-
-  [data-mantine-color-scheme='light'] & {
-    color: rgba(0, 0, 0, 0.35);
-  }
-`
-
 const ErrorContainer = styled.div`
   display: flex;
   flex-direction: column;
@@ -642,7 +652,6 @@ interface LocationState {
 // ─── Component ────────────────────────────────────────────────────────────────
 
 function Games() {
-  const navigate = useNavigate()
   const { username } = useParams({ from: '/games/$username' })
   const location = useLocation()
   const stateGames = (location.state as LocationState).games
@@ -659,21 +668,7 @@ function Games() {
 
   if (errorProfile) return <PageError error={errorProfile} />
 
-  function onSubmit(month: string) {
-    const [year, inputmonth] = month.split('-')
-    navigate({
-      to: '/dashboard/$username',
-      params: { username },
-      search: {
-        year,
-        month: inputmonth,
-        range: '30D',
-        ...platformSearch(platform),
-      },
-    })
-  }
-
-  function InputGames() {
+  function YearView() {
     const joinedDate = profile?.joined
       ? dayjs.unix(profile.joined)
       : dayjs('2007-01-01')
@@ -693,6 +688,15 @@ function Games() {
     const [pickedYear, setPickedYear] = useState<number | null>(null)
     const year = pickedYear ?? latestArchiveYear ?? maxYear
     const setYear = (step: number) => setPickedYear(year + step)
+    const [yearListOpen, setYearListOpen] = useState(false)
+    // Newest first. chess.com's archive list says which years have games.
+    const years = Array.from(
+      { length: maxYear - minYear + 1 },
+      (_, i) => maxYear - i,
+    )
+    const hasGames = (candidate: number) =>
+      !archiveMonths ||
+      [...archiveMonths].some((key) => key.startsWith(`${candidate}-`))
 
     const isMonthDisabled = (monthIdx: number) => {
       if (year < minYear) return true
@@ -707,72 +711,107 @@ function Games() {
     }
 
     // One click: picking a month opens it.
-    const openMonth = (monthIdx: number) => {
-      const monthStr = String(monthIdx + 1).padStart(2, '0')
-      onSubmit(`${year}-${monthStr}`)
-    }
 
     return (
-      <SelectMonthPage>
-        <MonthHeaderSlot>
+      <YearPage>
+        <HeaderSlot>
           <PageHeader
             icon={MdGames}
             section="Games"
             username={username}
             platform={platform}
             profile={profile}
-            subtitle="Pick a month to see its games"
+            subtitle="Pick a day or a month to see its games"
           />
-        </MonthHeaderSlot>
+        </HeaderSlot>
 
-        <PickerCard>
-          <YearNav>
-            <YearNavButton
-              aria-label="Previous year"
-              onClick={() => setYear(-1)}
-              disabled={year <= minYear}
-            >
-              <FaChevronLeft size={14} />
-            </YearNavButton>
-            <YearDisplay>{year}</YearDisplay>
-            <YearNavButton
-              aria-label="Next year"
-              onClick={() => setYear(1)}
-              disabled={year >= maxYear}
-            >
-              <FaChevronRight size={14} />
-            </YearNavButton>
-          </YearNav>
+        <GridSlot>
+          {/* On chess.com the months come from the archive list; until it
+            arrives the grid shows as loading (null). */}
+          <ActivityCalendar
+            key={`${platform}:${username}`}
+            username={username}
+            platform={platform}
+            year={year}
+            months={
+              platform === 'chess.com' && !archiveMonths
+                ? null
+                : MONTHS.flatMap((_, idx) =>
+                    isMonthDisabled(idx)
+                      ? []
+                      : [String(idx + 1).padStart(2, '0')],
+                  )
+            }
+            yearSwitch={
+              <>
+                <YearNav>
+                  <YearNavButton
+                    aria-label="Previous year"
+                    onClick={() => setYear(-1)}
+                    disabled={year <= minYear}
+                  >
+                    <FaChevronLeft size={14} />
+                  </YearNavButton>
+                  <YearDisplay
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-label={`${year}, pick another year`}
+                    onClick={() => setYearListOpen(true)}
+                  >
+                    {year}
+                    <FaChevronDown size={12} />
+                  </YearDisplay>
+                  <YearNavButton
+                    aria-label="Next year"
+                    onClick={() => setYear(1)}
+                    disabled={year >= maxYear}
+                  >
+                    <FaChevronRight size={14} />
+                  </YearNavButton>
+                </YearNav>
 
-          <MonthGrid>
-            {MONTHS.map((label, idx) => {
-              const disabled = isMonthDisabled(idx)
-              return (
-                <MonthButton
-                  key={label}
-                  $selected={false}
-                  $disabled={disabled}
-                  disabled={disabled}
-                  title={disabled ? 'No games this month' : undefined}
-                  onClick={() => openMonth(idx)}
+                <Modal
+                  opened={yearListOpen}
+                  onClose={() => setYearListOpen(false)}
+                  title="Pick a year"
+                  size="sm"
+                  radius="lg"
+                  centered
+                  zIndex={300}
+                  styles={{ ...brandModalStyles, title: { fontWeight: 700 } }}
                 >
-                  {label}
-                </MonthButton>
-              )
-            })}
-          </MonthGrid>
-
-          <FooterNote>
-            <FaShieldAlt size={12} />
-            Pick a month to open its games. Only completed games are included.
-          </FooterNote>
-        </PickerCard>
-      </SelectMonthPage>
+                  <YearGrid>
+                    {years.map((candidate) => {
+                      const disabled = !hasGames(candidate)
+                      return (
+                        <MonthButton
+                          key={candidate}
+                          $selected={candidate === year}
+                          $disabled={disabled}
+                          disabled={disabled}
+                          aria-pressed={candidate === year}
+                          title={disabled ? 'No games this year' : undefined}
+                          onClick={() => {
+                            setPickedYear(candidate)
+                            setYearListOpen(false)
+                          }}
+                        >
+                          {candidate}
+                        </MonthButton>
+                      )
+                    })}
+                  </YearGrid>
+                </Modal>
+              </>
+            }
+          />
+        </GridSlot>
+      </YearPage>
     )
   }
 
   if (!username || !search.year || !search.month || !search.day) {
-    return <InputGames />
+    return <YearView />
   }
 
   const dayKey = `${search.year}.${search.month}.${search.day}`
