@@ -22,6 +22,7 @@ import { CompactHeader } from './components/Header.tsx'
 import Footer from './components/Footer.tsx'
 import SideBar from './components/SideBar.tsx'
 import { StyledAppLayout } from './ui/AppLayout.tsx'
+import RecapBanner from './ui/RecapBanner.tsx'
 import { GlobalStyle } from './styles/GlobalStyle.ts'
 import { supabase } from './services/supabase.ts'
 import { RouteError } from './ui/PageError.tsx'
@@ -126,6 +127,7 @@ const rootRoute = createRootRoute({
             <Outlet />
           </main>
           <Footer />
+          <RecapBanner />
           <TanStackRouterDevtools />
         </StyledAppLayout>
       </>
@@ -210,6 +212,17 @@ const gamesRoute = createRoute({
   },
 })
 
+// A player's year in review. `year` defaults to the current one.
+const recapRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/recap/$username',
+  component: lazyRouteComponent(() => import('./pages/Recap.tsx')),
+  validateSearch: (search: Record<string, unknown>) => ({
+    year: searchString(search.year),
+    ...validatePlatformSearch(search),
+  }),
+})
+
 const compareRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/compare',
@@ -261,6 +274,7 @@ const routeTree = rootRoute.addChildren([
   profileRoute,
   dashboardRoute,
   gamesRoute,
+  recapRoute,
   compareRoute,
   leaderboardRoute,
   favouritesRoute,

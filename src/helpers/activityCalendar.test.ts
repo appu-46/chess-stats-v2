@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import dayjs from 'dayjs'
 import {
   activityLevel,
   calendarYear,
   countMonth,
   countsFor,
+  monthsToLoad,
 } from './activityCalendar'
 import type { ChessComGame } from './transformGame'
 
@@ -102,5 +104,26 @@ describe('calendarYear', () => {
 
   it('handles leap years', () => {
     expect(calendarYear(2028)[1].days).toHaveLength(29)
+  })
+})
+
+describe('monthsToLoad', () => {
+  const today = dayjs('2026-11-30')
+
+  it('stops at the current month', () => {
+    expect(monthsToLoad(2026, null, undefined, today)).toHaveLength(11)
+  })
+
+  it('starts at the month the player joined', () => {
+    expect(monthsToLoad(2026, dayjs('2026-09-15'), undefined, today)).toEqual([
+      '09',
+      '10',
+      '11',
+    ])
+  })
+
+  it("keeps only chess.com's archive months", () => {
+    const archive = new Set(['2025-02', '2025-07', '2026-01'])
+    expect(monthsToLoad(2025, null, archive, today)).toEqual(['02', '07'])
   })
 })

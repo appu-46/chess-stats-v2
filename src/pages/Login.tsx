@@ -18,6 +18,7 @@ import useGetUser from '../hooks/useGetUser'
 import useFamousPlayers from '../hooks/useFamousPlayers'
 import Header, { StyledHeader } from '../components/Header'
 import PlayerSearchBar from '../ui/PlayerSearchBar'
+import RecapButton from '../ui/RecapButton'
 import {
   DEFAULT_PLATFORM,
   parsePlatform,
@@ -408,6 +409,9 @@ function Login() {
           Ratings, openings and game history for any Chess.com or Lichess
           player, in one place.
         </Subtitle>
+        {!isChanging && (
+          <RecapButton username={usernameField.value} platform={platform} />
+        )}
         {firstName && (
           <Welcome>
             Welcome back, <strong>{firstName}</strong> 👋

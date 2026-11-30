@@ -359,7 +359,9 @@ const Footer = styled.div`
   font-variant-numeric: tabular-nums;
 `
 
+// Pushes the legend to the right.
 const Info = styled.span`
+  margin-right: auto;
   opacity: 0.75;
 `
 
@@ -394,6 +396,7 @@ function ActivityCalendar({
   year,
   months,
   yearSwitch,
+  title = 'Pick a day',
 }: {
   username: string
   platform: Platform
@@ -402,7 +405,8 @@ function ActivityCalendar({
   // null while that isn't known yet (chess.com's archive list loading).
   months: Array<string> | null
   // The page's year switch, shown centred in the header.
-  yearSwitch: ReactNode
+  yearSwitch?: ReactNode
+  title?: string
 }) {
   // null for all time controls. Kept when the year changes.
   const [timeClass, setTimeClass] = useState<string | null>(null)
@@ -593,7 +597,7 @@ function ActivityCalendar({
   return (
     <Card aria-label={`Games played in ${year}`}>
       <Head>
-        <Title>Pick a day</Title>
+        <Title>{title}</Title>
         <YearSlot>{yearSwitch}</YearSlot>
         <Total>
           {loading && loaded === 0

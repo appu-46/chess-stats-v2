@@ -4,7 +4,11 @@
 // day's square always counts exactly the games that clicking it shows.
 import dayjs from 'dayjs'
 import { transformChessComGame, transformLichessGame } from './transformGame'
-import type { ChessComGame, LichessGame } from './transformGame'
+import type {
+  ChessComGame,
+  LichessGame,
+  TransformedGame,
+} from './transformGame'
 import type { RawGame } from '../services/apiPlayer'
 import type { Platform } from './platform'
 
@@ -20,15 +24,15 @@ export type DayActivity = Map<string, Partial<Record<string, DayCounts>>>
 
 const EMPTY: DayCounts = { games: 0, win: 0, loss: 0, draw: 0 }
 
-// One month's games, counted per day. Variants are skipped as in the game
-// list (chess.com sends them without a usable PGN).
-export function countMonth(
+// One month's games in the app's shape, as the day's game list makes them.
+// Variants are skipped as there (chess.com sends them without a usable PGN).
+export function transformMonth(
   games: Array<RawGame>,
   username: string,
   platform: Platform,
-): DayActivity {
+): Array<TransformedGame> {
   const lower = username.toLowerCase()
-  const days: DayActivity = new Map()
+  const out: Array<TransformedGame> = []
   for (const raw of games) {
     let game
     try {
@@ -42,8 +46,15 @@ export function countMonth(
     } catch {
       continue
     }
-    if (!game) continue
+    if (game) out.push(game)
+  }
+  return out
+}
 
+// Games counted per day, time control and result.
+export function countDays(games: Array<TransformedGame>): DayActivity {
+  const days: DayActivity = new Map()
+  for (const game of games) {
     let day = days.get(game.gameEndDate)
     if (!day) days.set(game.gameEndDate, (day = {}))
     const counts = (day[game.time_class] ??= { ...EMPTY })
@@ -51,6 +62,15 @@ export function countMonth(
     counts[game.resultForPlayer]++
   }
   return days
+}
+
+// One month's raw games, counted per day.
+export function countMonth(
+  games: Array<RawGame>,
+  username: string,
+  platform: Platform,
+): DayActivity {
+  return countDays(transformMonth(games, username, platform))
 }
 
 // A day's counts for one time control, or all of them added up.
@@ -111,4 +131,26 @@ export function calendarYear(year: number): Array<CalendarMonth> {
       days,
     }
   })
+}
+
+// The months ('MM') of `year` worth loading: from the month the player
+// joined to the current month, and on chess.com only those its archive
+// list has. `archive` holds 'YYYY-MM' keys; undefined means "not known"
+// (lichess has no list), so every month in range is tried.
+export function monthsToLoad(
+  year: number,
+  joined: dayjs.Dayjs | null,
+  archive: Set<string> | undefined,
+  today = dayjs(),
+): Array<string> {
+  const months: Array<string> = []
+  for (let index = 0; index < 12; index++) {
+    const start = dayjs(new Date(year, index, 1))
+    if (start.isAfter(today, 'month')) break
+    if (joined && start.isBefore(joined, 'month')) continue
+    const month = start.format('MM')
+    if (archive && !archive.has(`${year}-${month}`)) continue
+    months.push(month)
+  }
+  return months
 }

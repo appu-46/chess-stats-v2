@@ -24,6 +24,7 @@ import useArchiveMonths from '../hooks/useArchiveMonths'
 import useGames from '../hooks/useGames'
 import { brandModalStyles } from '../ui/modalStyles'
 import ActivityCalendar from '../ui/ActivityCalendar'
+import { monthsToLoad } from '../helpers/activityCalendar'
 import { useProgressiveTransform } from '../hooks/useProgressiveTransform'
 import Spinner from '../ui/Spinner'
 import { listHeaderStyles } from '../ui/listHeaderStyles'
@@ -624,23 +625,6 @@ const ErrorContainer = styled.div`
   padding: 4rem 2rem;
 `
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-]
-
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 type StandardGame = TransformedGame
@@ -673,9 +657,7 @@ function Games() {
       ? dayjs.unix(profile.joined)
       : dayjs('2007-01-01')
     const minYear = joinedDate.year()
-    const minMonth = joinedDate.month() // 0-indexed
     const maxYear = dayjs().year()
-    const maxMonth = dayjs().month() // 0-indexed
 
     // chess.com only; undefined (still loading, or lichess) falls back to
     // the joined-date range alone.
@@ -697,18 +679,6 @@ function Games() {
     const hasGames = (candidate: number) =>
       !archiveMonths ||
       [...archiveMonths].some((key) => key.startsWith(`${candidate}-`))
-
-    const isMonthDisabled = (monthIdx: number) => {
-      if (year < minYear) return true
-      if (year === minYear && monthIdx < minMonth) return true
-      if (year > maxYear) return true
-      if (year === maxYear && monthIdx > maxMonth) return true
-      if (archiveMonths) {
-        const key = `${year}-${String(monthIdx + 1).padStart(2, '0')}`
-        return !archiveMonths.has(key)
-      }
-      return false
-    }
 
     // One click: picking a month opens it.
 
@@ -736,10 +706,10 @@ function Games() {
             months={
               platform === 'chess.com' && !archiveMonths
                 ? null
-                : MONTHS.flatMap((_, idx) =>
-                    isMonthDisabled(idx)
-                      ? []
-                      : [String(idx + 1).padStart(2, '0')],
+                : monthsToLoad(
+                    year,
+                    profile?.joined ? joinedDate : null,
+                    archiveMonths,
                   )
             }
             yearSwitch={
