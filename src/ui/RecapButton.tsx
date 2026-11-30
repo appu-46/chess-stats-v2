@@ -169,39 +169,27 @@ const Picks = styled.div`
 
 const PICKS = 4
 
-// "Whose year?": pick any player, then open their recap. Shared by the
-// home page's button and the recap banner.
-export function RecapPicker({
-  opened,
-  onClose,
+// Pick any player and open their recap: a username box and a few famous
+// names. In the "Whose year?" window and on the /recap page.
+export function RecapPickerForm({
   year,
   username: startName = '',
   platform: startPlatform,
+  onOpen,
 }: {
-  opened: boolean
-  onClose: () => void
   year: number
-  // What to start from (the home page's search box).
   username?: string
   platform: Platform
+  // Before going to the recap (the window closes itself).
+  onOpen?: () => void
 }) {
   const navigate = useNavigate()
   const famous = useFamousPlayers()
-  const [username, setUsername] = useState(startName)
+  const [username, setUsername] = useState(startName.trim())
   const [platform, setPlatform] = useState<Platform>(startPlatform)
 
-  // Start over from the given values each time it opens.
-  const [wasOpen, setWasOpen] = useState(opened)
-  if (opened !== wasOpen) {
-    setWasOpen(opened)
-    if (opened) {
-      setUsername(startName.trim())
-      setPlatform(startPlatform)
-    }
-  }
-
   function openFor(name: string, on: Platform) {
-    onClose()
+    onOpen?.()
     navigate({
       to: '/recap/$username',
       params: { username: name },
@@ -216,6 +204,50 @@ export function RecapPicker({
   }
 
   return (
+    <>
+      <PlayerSearchBar
+        platform={platform}
+        onPlatformChange={setPlatform}
+        value={username}
+        onChange={setUsername}
+        submitLabel="Rewind"
+        onSubmit={onSubmit}
+      />
+      {famous.length > 0 && (
+        <Picks>
+          <span>Or try:</span>
+          {famous.slice(0, PICKS).map((player) => (
+            <button
+              key={`${player.platform}:${player.username}`}
+              type="button"
+              onClick={() => openFor(player.username, player.platform)}
+            >
+              {player.name}
+            </button>
+          ))}
+        </Picks>
+      )}
+    </>
+  )
+}
+
+// "Whose year?": the picker in a window. Shared by the home page's button
+// and the recap strip.
+export function RecapPicker({
+  opened,
+  onClose,
+  year,
+  username,
+  platform,
+}: {
+  opened: boolean
+  onClose: () => void
+  year: number
+  // What to start from (the home page's search box).
+  username?: string
+  platform: Platform
+}) {
+  return (
     <Modal
       opened={opened}
       onClose={onClose}
@@ -226,33 +258,19 @@ export function RecapPicker({
       zIndex={300}
       styles={{ ...brandModalStyles, title: { fontWeight: 700 } }}
     >
+      {/* Only mounted while open, so each opening starts from the given
+          username. */}
       <Body>
         <Lead>
           Games, busiest days, rating journey and more, for any Chess.com or
           Lichess player.
         </Lead>
-        <PlayerSearchBar
+        <RecapPickerForm
+          year={year}
+          username={username}
           platform={platform}
-          onPlatformChange={setPlatform}
-          value={username}
-          onChange={setUsername}
-          submitLabel="Rewind"
-          onSubmit={onSubmit}
+          onOpen={onClose}
         />
-        {famous.length > 0 && (
-          <Picks>
-            <span>Or try:</span>
-            {famous.slice(0, PICKS).map((player) => (
-              <button
-                key={`${player.platform}:${player.username}`}
-                type="button"
-                onClick={() => openFor(player.username, player.platform)}
-              >
-                {player.name}
-              </button>
-            ))}
-          </Picks>
-        )}
       </Body>
     </Modal>
   )

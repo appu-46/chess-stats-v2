@@ -62,7 +62,7 @@ const Subtitle = styled.p`
   opacity: 0.75;
 `
 
-const Panel = styled.div`
+export const Panel = styled.div`
   width: 100%;
   border-radius: 16px;
   background: rgba(255, 255, 255, 0.03);
@@ -230,7 +230,7 @@ const Welcome = styled.p`
 
 // ── Features ────────────────────────────────────────────────────────
 
-const FeatureGrid = styled.div`
+export const FeatureGrid = styled.div`
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
@@ -241,7 +241,7 @@ const FeatureGrid = styled.div`
   }
 `
 
-const FeatureCard = styled(Panel)`
+export const FeatureCard = styled(Panel)`
   display: flex;
   gap: 0.9rem;
   padding: 1.1rem 1.2rem;
@@ -268,7 +268,7 @@ const FeatureCard = styled(Panel)`
   }
 `
 
-const FeatureIcon = styled.span<{ $bg: string; $fg: string }>`
+export const FeatureIcon = styled.span<{ $bg: string; $fg: string }>`
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -280,13 +280,13 @@ const FeatureIcon = styled.span<{ $bg: string; $fg: string }>`
   background: ${({ $bg }) => $bg};
 `
 
-const FeatureTitle = styled.h3`
+export const FeatureTitle = styled.h3`
   margin: 0 0 0.25rem;
   font-size: 0.98rem;
   font-weight: 600;
 `
 
-const FeatureDesc = styled.p`
+export const FeatureDesc = styled.p`
   margin: 0;
   font-size: 0.86rem;
   line-height: 1.5;

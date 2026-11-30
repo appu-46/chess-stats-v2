@@ -6,6 +6,8 @@ import {
   isPreviewBot,
   leaderboardPreview,
   playerPreview,
+  recapHubPreview,
+  recapPreview,
 } from './preview'
 
 describe('link previews', () => {
@@ -75,5 +77,25 @@ describe('link previews', () => {
     expect(out).toMatch(
       /property="og:url"\s+content="https:\/\/example\.com\/profile\/a"/,
     )
+  })
+
+  it('describes the recap page and a player recap', () => {
+    expect(recapHubPreview(2026).title).toBe(
+      'Chess Recap 2026: your year on Chess.com and Lichess · Chess Stats',
+    )
+    const preview = recapPreview(
+      {
+        username: 'hikaru',
+        name: 'Hikaru Nakamura',
+        title: 'GM',
+        platform: 'chess.com',
+        ratings: [],
+      },
+      2026,
+    )
+    expect(preview.title).toBe(
+      "Hikaru Nakamura (GM @hikaru)'s 2026 in chess · Chess.com recap · Chess Stats",
+    )
+    expect(preview.description).toContain("Hikaru Nakamura's 2026 on Chess.com")
   })
 })

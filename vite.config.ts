@@ -25,6 +25,7 @@ const SITEMAP_PATHS = [
   '/leaderboard?tc=bullet',
   '/leaderboard?platform=lichess',
   '/compare',
+  '/recap',
   '/profile/hikaru',
   '/profile/magnuscarlsen',
   '/profile/DrNykterstein?platform=lichess',

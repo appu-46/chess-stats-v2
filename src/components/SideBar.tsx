@@ -11,6 +11,7 @@ import {
   TbDots,
   TbLayoutSidebarLeftCollapseFilled,
   TbLayoutSidebarLeftExpandFilled,
+  TbPlayerTrackPrevFilled,
   TbTrophy,
 } from 'react-icons/tb'
 import { RiLoginBoxFill, RiLogoutBoxRFill } from 'react-icons/ri'
@@ -32,6 +33,7 @@ import {
   platformSearch,
 } from '../helpers/platform'
 import DarkModeToggle from '../ui/DarkModeToggle'
+import { recapSeasonYear } from '../helpers/recap'
 import { useLogoSrc } from './Header'
 import type { ReactNode } from 'react'
 import type { IconType } from 'react-icons'
@@ -210,6 +212,59 @@ function SideBar() {
   const avatar: string | undefined = googleUser?.picture
   const displayName: string = googleUser?.given_name ?? ''
 
+  // The year in season (or the current one) for whoever the sidebar is
+  // about, else the recap's front page to pick a player.
+  const recapYear = String(recapSeasonYear() ?? new Date().getFullYear())
+  function recapLink(
+    className: string,
+    content: ReactNode,
+    extra?: { onClick?: () => void; active?: boolean },
+  ) {
+    const props = {
+      className,
+      onClick: extra?.onClick,
+      'data-active': extra?.active || undefined,
+    }
+    return username ? (
+      <Link
+        to="/recap/$username"
+        params={{ username }}
+        search={{ year: recapYear, ...search }}
+        {...props}
+      >
+        {content}
+      </Link>
+    ) : (
+      <Link to="/recap" search={{}} {...props}>
+        {content}
+      </Link>
+    )
+  }
+
+  // In recap season (December to mid-January) the recap sits near the top;
+  // the rest of the year, under the leaderboard.
+  const inSeason = recapSeasonYear() !== null
+  // On phones this is in the More sheet too.
+  const recapItem = (
+    <NavItem
+      icon={TbPlayerTrackPrevFilled}
+      label="Recap"
+      collapsed={collapsed}
+      active={section === 'recap'}
+      desktopOnly
+      link={(content) => recapLink(classes.link, content)}
+    />
+  )
+
+  const sheetRecap = recapLink(
+    classes.sheetLink,
+    <>
+      <TbPlayerTrackPrevFilled size={ICON_SIZE} />
+      {recapYear} recap
+    </>,
+    { onClick: () => setMoreOpen(false), active: section === 'recap' },
+  )
+
   const compareSearch = viewedUsername
     ? {
         a: viewedUsername,
@@ -259,6 +314,8 @@ function SideBar() {
             </Link>
           )}
         />
+
+        {inSeason && recapItem}
 
         {username && !collapsed && (
           <div
@@ -323,6 +380,8 @@ function SideBar() {
           )}
         />
 
+        {!inSeason && recapItem}
+
         {isViewingOther && (
           <NavItem
             icon={FaUserCircle}
@@ -367,6 +426,7 @@ function SideBar() {
           active={
             section === 'compare' ||
             section === 'leaderboard' ||
+            section === 'recap' ||
             section === 'favourites'
           }
           mobileOnly
@@ -411,6 +471,7 @@ function SideBar() {
           </div>
         )}
 
+        {inSeason && sheetRecap}
         <Link
           to="/compare"
           search={compareSearch}
@@ -431,6 +492,7 @@ function SideBar() {
           <TbTrophy size={ICON_SIZE} />
           Leaderboard
         </Link>
+        {!inSeason && sheetRecap}
         {sub ? (
           <Link
             to="/favourites/$sub"

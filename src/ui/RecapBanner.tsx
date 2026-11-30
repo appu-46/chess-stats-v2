@@ -2,7 +2,7 @@
 // of every page pointing to the year's recap: the player being viewed,
 // else the signed-in user's own account, else a picker. Dismissed, it stays
 // away until next season. Not on the home page (which has its own big
-// button) or on the recap itself.
+// button) or on the recap pages themselves.
 import { useState } from 'react'
 import styled, { keyframes } from 'styled-components'
 import { Link, useParams, useRouterState } from '@tanstack/react-router'
@@ -12,7 +12,6 @@ import useGetUser from '../hooks/useGetUser'
 import usePlatform from '../hooks/usePlatform'
 import { recapSeasonYear } from '../helpers/recap'
 import { parsePlatform, platformSearch } from '../helpers/platform'
-import { RecapPicker } from './RecapButton'
 
 const rise = keyframes`
   from {
@@ -76,10 +75,6 @@ const goStyles = `
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-`
-
-const GoButton = styled.button`
-  ${goStyles}
 `
 
 const GoLink = styled.span`
@@ -147,7 +142,6 @@ function RecapBanner() {
   const [dismissed, setDismissed] = useState(() =>
     year === null ? true : readDismissed(year),
   )
-  const [pickerOpen, setPickerOpen] = useState(false)
 
   const section = pathname.split('/').filter(Boolean)[0] ?? ''
   if (year === null || dismissed || section === '' || section === 'recap')
@@ -204,20 +198,15 @@ function RecapBanner() {
           </Link>
         </GoLink>
       ) : (
-        <GoButton type="button" onClick={() => setPickerOpen(true)}>
-          {content}
-        </GoButton>
+        <GoLink>
+          <Link to="/recap" search={platformSearch(routePlatform)}>
+            {content}
+          </Link>
+        </GoLink>
       )}
       <Close type="button" aria-label="Hide until next year" onClick={dismiss}>
         <TbX size={15} />
       </Close>
-
-      <RecapPicker
-        opened={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        year={year}
-        platform={routePlatform}
-      />
     </Strip>
   )
 }

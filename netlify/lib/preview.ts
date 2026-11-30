@@ -1,4 +1,4 @@
-// Link previews for player, compare and leaderboard pages. Link-preview
+// Link previews for player, compare, leaderboard and recap pages. Link-preview
 // bots (WhatsApp, X, Discord...) don't run JavaScript, so without this
 // every shared link previews as the home page. The edge function
 // (edge-functions/link-preview.ts) fetches what a page is about and puts it into
@@ -85,6 +85,28 @@ export function leaderboardPreview(search: URLSearchParams): Preview {
     description: from
       ? `The ${site} ${control.toLowerCase()}players${from} in the top 100, with their ranks, titles and ratings.`
       : `The top 100 ${site} ${control.toLowerCase()}players, by country and title, updated live.`,
+  }
+}
+
+// The recap's front page: made for the searches people run every
+// December ("chess recap 2026", "chess.com year in review").
+export function recapHubPreview(year: number): Preview {
+  return {
+    title: `Chess Recap ${year}: your year on Chess.com and Lichess · ${SITE}`,
+    description: `Your ${year} in chess: games played, win rate, biggest day, longest streak and rating journey, as story cards to share. Free for any Chess.com or Lichess player, no sign-up.`,
+  }
+}
+
+// One player's recap.
+export function recapPreview(player: PlayerSummary, year: number): Preview {
+  const site = PLATFORM_LABELS[player.platform]
+  const who = player.name
+    ? `${player.name} (${player.title ? `${player.title} ` : ''}@${player.username})`
+    : `${player.title ? `${player.title} ` : ''}${player.username}`
+  const short = player.name ?? player.username
+  return {
+    title: `${who}'s ${year} in chess · ${site} recap · ${SITE}`,
+    description: `${short}'s ${year} on ${site}: games played, win rate, biggest day, longest streak and rating journey. Get any player's recap free on ${SITE}.`,
   }
 }
 

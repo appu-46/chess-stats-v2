@@ -23,6 +23,7 @@ import Footer from './components/Footer.tsx'
 import SideBar from './components/SideBar.tsx'
 import { StyledAppLayout } from './ui/AppLayout.tsx'
 import RecapBanner from './ui/RecapBanner.tsx'
+import { recapSeasonYear } from './helpers/recap.ts'
 import { GlobalStyle } from './styles/GlobalStyle.ts'
 import { supabase } from './services/supabase.ts'
 import { RouteError } from './ui/PageError.tsx'
@@ -63,6 +64,7 @@ const SECTION_TITLES: Record<string, string> = {
   favourites: 'Favorites',
   compare: 'Compare',
   leaderboard: 'Leaderboard',
+  recap: 'Recap',
 }
 
 const DEFAULT_DESCRIPTION =
@@ -82,6 +84,10 @@ function sectionDescription(section: string, username: string) {
       return `${who}'s games by month and day, with openings and results.`
     case 'compare':
       return 'Compare two Chess.com or Lichess players: ratings, records and rating history side by side.'
+    case 'recap':
+      return username
+        ? `${username}'s year in chess: games played, win rate, biggest day, longest streak and rating journey, as story cards to share.`
+        : 'Your year in chess on Chess.com or Lichess: games played, win rate, biggest day, longest streak and rating journey. Free, no sign-up.'
     case 'leaderboard':
       return 'The top 100 players on Chess.com and Lichess in every time control, by country and title.'
     default:
@@ -104,6 +110,13 @@ function usePageTitle(pathname: string) {
 
     if (!label) {
       document.title = 'Chess Stats: free stats for Chess.com and Lichess'
+      return
+    }
+
+    // The recap's front page is meant to come up in searches for a chess
+    // year in review, so its title says so (as the link preview's does).
+    if (section === 'recap' && !username) {
+      document.title = `Chess Recap ${recapSeasonYear() ?? new Date().getFullYear()}: your year on Chess.com and Lichess · Chess Stats`
       return
     }
 
@@ -212,6 +225,14 @@ const gamesRoute = createRoute({
   },
 })
 
+// The recap's front page: whose year to show.
+const recapHomeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/recap',
+  component: lazyRouteComponent(() => import('./pages/RecapHome.tsx')),
+  validateSearch: validatePlatformSearch,
+})
+
 // A player's year in review. `year` defaults to the current one.
 const recapRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -274,6 +295,7 @@ const routeTree = rootRoute.addChildren([
   profileRoute,
   dashboardRoute,
   gamesRoute,
+  recapHomeRoute,
   recapRoute,
   compareRoute,
   leaderboardRoute,

@@ -7,6 +7,8 @@ import {
   isPreviewBot,
   leaderboardPreview,
   playerPreview,
+  recapHubPreview,
+  recapPreview,
 } from '../lib/preview.ts'
 import type { PlayerSummary, Preview } from '../lib/preview.ts'
 
@@ -80,6 +82,16 @@ async function previewFor(url: URL): Promise<Preview | null> {
     return a && b ? comparePreview(a, b) : null
   }
   if (section === 'leaderboard') return leaderboardPreview(search)
+
+  // A recap is for the year asked for, else the one in season (in early
+  // January, the year just ended), else the current one.
+  const now = new Date()
+  const seasonYear =
+    now.getMonth() === 0 && now.getDate() <= 15
+      ? now.getFullYear() - 1
+      : now.getFullYear()
+  const year = Number(search.get('year')) || seasonYear
+  if (section === 'recap' && !param) return recapHubPreview(year)
   if (!param) return null
 
   const username = decodeURIComponent(param)
@@ -87,7 +99,9 @@ async function previewFor(url: URL): Promise<Preview | null> {
     search.get('platform') === 'lichess'
       ? await lichessPlayer(username)
       : await chessComPlayer(username)
-  return playerPreview(section, player)
+  return section === 'recap'
+    ? recapPreview(player, year)
+    : playerPreview(section, player)
 }
 
 export default async function linkPreview(request: Request, context: Context) {
@@ -119,5 +133,7 @@ export const config = {
     '/games/*',
     '/compare',
     '/leaderboard',
+    '/recap',
+    '/recap/*',
   ],
 }
