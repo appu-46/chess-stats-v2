@@ -8,6 +8,16 @@
       name="description"
       content="Ratings over time, openings, streaks and game history for any Chess.com or Lichess player, plus head-to-head comparisons and the top 100 by country. Free, no sign-up."
     />
+    <!-- The site's name in Google's results (above the link). Without it
+         Google falls back to the domain's owner and shows "Netlify". -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Chess Stats",
+        "url": "%SITE_URL%/"
+      }
+    </script>
     <link rel="icon" href="/knight.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
