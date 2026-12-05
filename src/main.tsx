@@ -65,6 +65,7 @@ const SECTION_TITLES: Record<string, string> = {
   compare: 'Compare',
   leaderboard: 'Leaderboard',
   recap: 'Recap',
+  analyse: 'Analyse',
 }
 
 const DEFAULT_DESCRIPTION =
@@ -88,6 +89,8 @@ function sectionDescription(section: string, username: string) {
       return username
         ? `${username}'s year in chess: games played, win rate, biggest day, longest streak and rating journey, as story cards to share.`
         : 'Your year in chess on Chess.com or Lichess: games played, win rate, biggest day, longest streak and rating journey. Free, no sign-up.'
+    case 'analyse':
+      return 'Paste a PGN or open a .pgn file to replay any chess game, then send it to Lichess for a free computer analysis.'
     case 'leaderboard':
       return 'The top 100 players on Chess.com and Lichess in every time control, by country and title.'
     default:
@@ -258,6 +261,14 @@ const leaderboardRoute = createRoute({
   validateSearch: validateLeaderboardSearch,
 })
 
+// A game from anywhere (a pasted PGN or a .pgn file), replayed here and
+// sent on to Lichess for its computer analysis.
+const analyseRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/analyse',
+  component: lazyRouteComponent(() => import('./pages/Analyse.tsx')),
+})
+
 const favouritesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/favourites/$sub',
@@ -299,6 +310,7 @@ const routeTree = rootRoute.addChildren([
   recapRoute,
   compareRoute,
   leaderboardRoute,
+  analyseRoute,
   favouritesRoute,
 ])
 

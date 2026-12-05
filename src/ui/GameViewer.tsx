@@ -33,6 +33,7 @@ import {
 import { PLATFORM_LABELS } from '../helpers/platform'
 import { RESULT_COLORS, SideDot } from './GameResult'
 import PlayerHoverCard from './PlayerHoverCard'
+import AnalyseOnLichess from './AnalyseOnLichess'
 import type { ReactNode } from 'react'
 import type { EndReason, Replay } from '../helpers/gameReplay'
 import type { TransformedGame } from '../helpers/transformGame'
@@ -334,6 +335,15 @@ const END_ICONS: Record<EndReason, ReactNode> = {
   other: <TbX />,
 }
 
+// "https://www.example.com/game/1" -> "example.com"
+function hostOf(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return 'the site'
+  }
+}
+
 function squareTint(color: string) {
   return { background: `color-mix(in srgb, ${color} 62%, transparent)` }
 }
@@ -348,9 +358,11 @@ function GameViewer({
   game: TransformedGame
   // The player whose games these are: the board starts from their side.
   username: string
-  platform: Platform
-  // The address on this site that reopens the game.
-  shareUrl: string
+  // The site the game was played on, which the players' names link to.
+  // null for a game from elsewhere (a pasted PGN): the names are plain.
+  platform: Platform | null
+  // The address on this site that reopens the game, when there is one.
+  shareUrl?: string
   // Closes the popup, as a player's name is followed to their profile.
   onClose?: () => void
 }) {
@@ -359,6 +371,7 @@ function GameViewer({
   // Copies the link; where the clipboard isn't available, hands it to the
   // device's share sheet instead.
   async function copyLink() {
+    if (!shareUrl) return
     try {
       await navigator.clipboard.writeText(shareUrl)
       setCopied(true)
@@ -410,6 +423,14 @@ function GameViewer({
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.metaKey || event.ctrlKey || event.altKey) return
+      // Typing in a box on the page (the Analyse page's PGN) isn't a move.
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      )
+        return
       const go = (next: number) => {
         event.preventDefault()
         setPlaying(false)
@@ -448,11 +469,12 @@ function GameViewer({
       list.scrollTop = top + move.offsetHeight - list.clientHeight + 4
   }, [ply])
 
-  const siteLink = (
+  const siteLink = game.url ? (
     <SiteLink href={game.url} target="_blank" rel="noopener noreferrer">
-      Open on {PLATFORM_LABELS[platform]} <FiExternalLink size={14} />
+      Open on {platform ? PLATFORM_LABELS[platform] : hostOf(game.url)}{' '}
+      <FiExternalLink size={14} />
     </SiteLink>
-  )
+  ) : null
 
   if (!replay) {
     return (
@@ -482,14 +504,18 @@ function GameViewer({
       <PlayerBar>
         <SideDot $side={side} title={side === 'white' ? 'White' : 'Black'} />
         <PlayerName>
-          <PlayerHoverCard
-            username={name}
-            platform={platform}
-            timeClass={game.time_class}
-            gameRating={rating ? Number(rating) : null}
-            onOpen={onClose}
-            fallback={name}
-          />
+          {platform ? (
+            <PlayerHoverCard
+              username={name}
+              platform={platform}
+              timeClass={game.time_class}
+              gameRating={rating ? Number(rating) : null}
+              onOpen={onClose}
+              fallback={name}
+            />
+          ) : (
+            name
+          )}
         </PlayerName>
         <Muted>{rating}</Muted>
         {clock && (
@@ -505,9 +531,12 @@ function GameViewer({
 
   // The final position marks the kings: green for the winner, red for the
   // loser, blue-grey for a draw, each with how it ended.
-  const ending = atEnd
-    ? gameEnding(game.Result, game.Termination, replay.finalPosition)
-    : null
+  // An unfinished game ("*") has no result to mark.
+  const finished = ['1-0', '0-1', '1/2-1/2'].includes(game.Result)
+  const ending =
+    atEnd && finished
+      ? gameEnding(game.Result, game.Termination, replay.finalPosition)
+      : null
   const kings = ending && current ? kingSquares(current.fen) : null
   const kingMarks =
     ending && kings
@@ -642,7 +671,7 @@ function GameViewer({
       <Side>
         <Summary>
           <strong>
-            {game.Result} · {game.Termination}
+            {[game.Result, game.Termination].filter(Boolean).join(' · ')}
           </strong>
           {game.opening && <span>{game.opening}</span>}
         </Summary>
@@ -676,13 +705,25 @@ function GameViewer({
           })}
         </MoveList>
 
-        <Links>
-          {siteLink}
-          <LinkButton type="button" onClick={copyLink}>
-            {copied ? <TbCheck size={15} /> : <TbLink size={15} />}
-            {copied ? 'Link copied' : 'Copy link'}
-          </LinkButton>
-        </Links>
+        <AnalyseOnLichess
+          pgn={game.moves}
+          sourceUrl={game.url}
+          sans={replay.moves.map((move) => move.san)}
+          side={orientation}
+          ply={ply}
+        />
+
+        {(siteLink || shareUrl) && (
+          <Links>
+            {siteLink}
+            {shareUrl && (
+              <LinkButton type="button" onClick={copyLink}>
+                {copied ? <TbCheck size={15} /> : <TbLink size={15} />}
+                {copied ? 'Link copied' : 'Copy link'}
+              </LinkButton>
+            )}
+          </Links>
+        )}
       </Side>
     </Layout>
   )
