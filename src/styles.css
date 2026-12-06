@@ -126,3 +126,15 @@ a {
 .mantine-Modal-overlay.avatar-zoom-overlay {
   transition: opacity 0.25s ease !important;
 }
+
+/* The recap strip floats over the bottom of the page in December and
+   early January (ui/RecapBanner.tsx): room for it under the page. */
+body.recap-strip-shown {
+  padding-bottom: 4.5rem;
+}
+
+@media (max-width: 768px) {
+  body.recap-strip-shown {
+    padding-bottom: 4rem;
+  }
+}

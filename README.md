@@ -37,6 +37,7 @@ The project is built with platform-agnostic design: the schema, routing, and dat
 - **Rating over time**: every time control on one chart, bucketed daily/weekly/monthly by the span shown, with a table view.
 - **Opening trends**: most-played openings per color with W/D/L split, score, best/toughest opening, and whether each opening is being played more or less often lately.
 - **Smart time ranges**: 7D / 30D / 90D / 1Y / All, with shared caching to avoid redundant fetches.
+- **Analyse a game**: paste a PGN (or a Lichess game link) or open a `.pgn` file, even one holding many games, and replay it on the board. Every game, here or in the game viewer, has an **Analyse on Lichess** button that opens it on Lichess at the move on the board, for its free computer analysis (the app has no engine of its own).
 - **Favourites**: track players across platforms for quick access, backed by Supabase.
 - **Google Sign-In**: Supabase Auth (PKCE) with per-user Row Level Security.
 - **Light/dark theme support** throughout.
@@ -155,6 +156,8 @@ The migration lives in `supabase/migrations/20261020000000_multi_platform_player
 - `GET /api/user/{username}`: profile, flag, play time, per-speed game counts.
 - `GET /api/user/{username}/perf/{perf}`: current/peak rating and W/L/D per speed. Fetched one at a time (Lichess asks API clients not to parallelize), only for speeds the player has played.
 - `GET /api/games/user/{username}` (NDJSON): game export with openings, capped as described above. Lichess answers `404` on this endpoint to clients it treats as bots (curl's default user agent, headless Chrome), so drive it from a real browser when testing.
+- `POST /api/import`: sends a non-Lichess game to Lichess for **Analyse on Lichess**. Anonymous and CORS-enabled, so the browser calls it directly; each PGN's import is remembered in `localStorage` so a second click reuses the same Lichess game. If Lichess refuses an import (it rate-limits them), the moves open on `lichess.org/analysis/pgn/...` instead. Lichess games skip the import and open as they are.
+- `GET /game/export/{id}`: the PGN of a Lichess game whose link is pasted on the Analyse page.
 - Username autocomplete uses:
   ```
   https://lichess.org/api/player/autocomplete?term={query}&object=true
@@ -193,6 +196,7 @@ The migration lives in `supabase/migrations/20261020000000_multi_platform_player
     ├── pages/               # Top-level route views
     │   ├── Games.tsx
     │   ├── DashBoard.tsx
+    │   ├── Analyse.tsx      # paste/open a PGN, replay it, send to Lichess
     │   ├── Favorites.tsx
     │   ├── Profile.tsx
     │   ├── Stats.tsx

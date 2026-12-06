@@ -19,6 +19,8 @@ import {
   TbPlayerTrackNextFilled,
   TbPlayerTrackPrevFilled,
   TbRepeat,
+  TbVolume,
+  TbVolumeOff,
   TbX,
 } from 'react-icons/tb'
 import { FiExternalLink } from 'react-icons/fi'
@@ -31,8 +33,15 @@ import {
   kingSquares,
 } from '../helpers/gameReplay'
 import { PLATFORM_LABELS } from '../helpers/platform'
+import {
+  playSound,
+  readMuted,
+  soundFor,
+  storeMuted,
+} from '../helpers/moveSounds'
 import { RESULT_COLORS, SideDot } from './GameResult'
 import PlayerHoverCard from './PlayerHoverCard'
+import AnalyseOnLichess from './AnalyseOnLichess'
 import type { ReactNode } from 'react'
 import type { EndReason, Replay } from '../helpers/gameReplay'
 import type { TransformedGame } from '../helpers/transformGame'
@@ -40,9 +49,14 @@ import type { Platform } from '../helpers/platform'
 
 const AUTOPLAY_MS = 900
 
-const Layout = styled.div`
+// `$large`: a page with the room for it (Analyse) gives the board more
+// space than the game popup can.
+const Layout = styled.div<{ $large?: boolean }>`
   display: grid;
-  grid-template-columns: minmax(0, 26rem) minmax(13rem, 1fr);
+  grid-template-columns: ${({ $large }) =>
+    $large
+      ? 'minmax(0, 40rem) minmax(15rem, 1fr)'
+      : 'minmax(0, 26rem) minmax(13rem, 1fr)'};
   gap: 1.25rem;
   align-items: stretch;
 
@@ -53,14 +67,17 @@ const Layout = styled.div`
   }
 `
 
-const BoardColumn = styled.div`
+const BoardColumn = styled.div<{ $large?: boolean }>`
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
   min-width: 0;
-  /* On a short, wide screen the board is sized by the height left over. */
+  /* On a short, wide screen the board is sized by the height left over:
+     in the popup, under its title; on a page, under the page's own
+     header (and the controls below the board either way). */
   width: 100%;
-  max-width: min(26rem, 100dvh - 19rem);
+  max-width: ${({ $large }) =>
+    $large ? 'min(40rem, 100dvh - 16rem)' : 'min(26rem, 100dvh - 19rem)'};
   margin: 0 auto;
 
   /* Phones: the moves sit under the board, so leave them room too. */
@@ -109,6 +126,8 @@ const BoardFrame = styled.div`
   position: relative;
   border-radius: 8px;
   overflow: hidden;
+  /* The king badges size their symbols by the board's width. */
+  container-type: inline-size;
   /* Stops the page scrolling or zooming when the board is touched. */
   touch-action: manipulation;
 `
@@ -125,7 +144,7 @@ const KingBadge = styled.span<{
   position: absolute;
   left: ${({ $column }) => ($column + 1) * 12.5}%;
   top: ${({ $row }) => $row * 12.5}%;
-  width: 6%;
+  width: 6.5%;
   aspect-ratio: 1;
   transform: translate(-108%, 8%);
   display: flex;
@@ -136,7 +155,9 @@ const KingBadge = styled.span<{
   /* The ring keeps it apart from a square tinted the same colour. */
   border: 1.5px solid white;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
-  font-size: clamp(0.5rem, 2.6vw, 0.72rem);
+  /* Scales with the board (the popup's or the bigger Analyse one), so the
+     symbol always fills its circle. */
+  font-size: max(0.55rem, 3.7cqi);
   font-weight: 800;
   line-height: 1;
   pointer-events: auto;
@@ -334,6 +355,15 @@ const END_ICONS: Record<EndReason, ReactNode> = {
   other: <TbX />,
 }
 
+// "https://www.example.com/game/1" -> "example.com"
+function hostOf(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return 'the site'
+  }
+}
+
 function squareTint(color: string) {
   return { background: `color-mix(in srgb, ${color} 62%, transparent)` }
 }
@@ -344,21 +374,27 @@ function GameViewer({
   platform,
   shareUrl,
   onClose,
+  large = false,
 }: {
   game: TransformedGame
   // The player whose games these are: the board starts from their side.
   username: string
-  platform: Platform
-  // The address on this site that reopens the game.
-  shareUrl: string
+  // The site the game was played on, which the players' names link to.
+  // null for a game from elsewhere (a pasted PGN): the names are plain.
+  platform: Platform | null
+  // The address on this site that reopens the game, when there is one.
+  shareUrl?: string
   // Closes the popup, as a player's name is followed to their profile.
   onClose?: () => void
+  // On a page with room to spare: a bigger board.
+  large?: boolean
 }) {
   const [copied, setCopied] = useState(false)
 
   // Copies the link; where the clipboard isn't available, hands it to the
   // device's share sheet instead.
   async function copyLink() {
+    if (!shareUrl) return
     try {
       await navigator.clipboard.writeText(shareUrl)
       setCopied(true)
@@ -392,6 +428,7 @@ function GameViewer({
   // How many moves have been played on the board: 0 is the start.
   const [ply, setPly] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [muted, setMuted] = useState(readMuted)
   const total = replay?.moves.length ?? 0
   const activeMove = useRef<HTMLButtonElement>(null)
   const moveList = useRef<HTMLOListElement>(null)
@@ -406,10 +443,31 @@ function GameViewer({
     return () => clearTimeout(timer)
   }, [playing, ply, total])
 
-  // Arrow keys step, Home/End jump, Space plays, as on the chess sites.
+  // A sound for each move shown, as on the chess sites: the move's own
+  // (capture, check, castling...), and a chime on reaching the end.
+  // Nothing on first showing the game, or when going back to the start.
+  const shownPly = useRef(ply)
+  useEffect(() => {
+    if (shownPly.current === ply) return
+    shownPly.current = ply
+    if (muted || !replay || ply === 0) return
+    playSound(soundFor(replay.moves[ply - 1].san))
+    if (ply === total) setTimeout(() => playSound('end'), 250)
+  }, [ply, muted, replay, total])
+
+  // Arrow keys step, Home/End jump, Space plays, as on the chess sites;
+  // M mutes.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.metaKey || event.ctrlKey || event.altKey) return
+      // Typing in a box on the page (the Analyse page's PGN) isn't a move.
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      )
+        return
       const go = (next: number) => {
         event.preventDefault()
         setPlaying(false)
@@ -419,7 +477,13 @@ function GameViewer({
       else if (event.key === 'ArrowRight') go(ply + 1)
       else if (event.key === 'Home') go(0)
       else if (event.key === 'End') go(total)
-      else if (
+      else if (event.key === 'm' || event.key === 'M') {
+        event.preventDefault()
+        setMuted((value) => {
+          storeMuted(!value)
+          return !value
+        })
+      } else if (
         event.key === ' ' &&
         !(event.target instanceof HTMLButtonElement)
       ) {
@@ -448,11 +512,12 @@ function GameViewer({
       list.scrollTop = top + move.offsetHeight - list.clientHeight + 4
   }, [ply])
 
-  const siteLink = (
+  const siteLink = game.url ? (
     <SiteLink href={game.url} target="_blank" rel="noopener noreferrer">
-      Open on {PLATFORM_LABELS[platform]} <FiExternalLink size={14} />
+      Open on {platform ? PLATFORM_LABELS[platform] : hostOf(game.url)}{' '}
+      <FiExternalLink size={14} />
     </SiteLink>
-  )
+  ) : null
 
   if (!replay) {
     return (
@@ -482,14 +547,18 @@ function GameViewer({
       <PlayerBar>
         <SideDot $side={side} title={side === 'white' ? 'White' : 'Black'} />
         <PlayerName>
-          <PlayerHoverCard
-            username={name}
-            platform={platform}
-            timeClass={game.time_class}
-            gameRating={rating ? Number(rating) : null}
-            onOpen={onClose}
-            fallback={name}
-          />
+          {platform ? (
+            <PlayerHoverCard
+              username={name}
+              platform={platform}
+              timeClass={game.time_class}
+              gameRating={rating ? Number(rating) : null}
+              onOpen={onClose}
+              fallback={name}
+            />
+          ) : (
+            name
+          )}
         </PlayerName>
         <Muted>{rating}</Muted>
         {clock && (
@@ -505,9 +574,12 @@ function GameViewer({
 
   // The final position marks the kings: green for the winner, red for the
   // loser, blue-grey for a draw, each with how it ended.
-  const ending = atEnd
-    ? gameEnding(game.Result, game.Termination, replay.finalPosition)
-    : null
+  // An unfinished game ("*") has no result to mark.
+  const finished = ['1-0', '0-1', '1/2-1/2'].includes(game.Result)
+  const ending =
+    atEnd && finished
+      ? gameEnding(game.Result, game.Termination, replay.finalPosition)
+      : null
   const kings = ending && current ? kingSquares(current.fen) : null
   const kingMarks =
     ending && kings
@@ -538,8 +610,8 @@ function GameViewer({
       : []
 
   return (
-    <Layout>
-      <BoardColumn>
+    <Layout $large={large}>
+      <BoardColumn $large={large}>
         {playerBar(top)}
         <BoardFrame>
           <Chessboard
@@ -636,13 +708,27 @@ function GameViewer({
           >
             <TbRepeat size={18} />
           </ControlButton>
+          <ControlButton
+            onClick={() =>
+              setMuted((value) => {
+                storeMuted(!value)
+                return !value
+              })
+            }
+            aria-label={muted ? 'Turn sounds on' : 'Turn sounds off'}
+            aria-pressed={!muted}
+            aria-keyshortcuts="M"
+            title={muted ? 'Unmute sounds (M)' : 'Mute sounds (M)'}
+          >
+            {muted ? <TbVolumeOff size={18} /> : <TbVolume size={18} />}
+          </ControlButton>
         </Controls>
       </BoardColumn>
 
       <Side>
         <Summary>
           <strong>
-            {game.Result} · {game.Termination}
+            {[game.Result, game.Termination].filter(Boolean).join(' · ')}
           </strong>
           {game.opening && <span>{game.opening}</span>}
         </Summary>
@@ -676,13 +762,25 @@ function GameViewer({
           })}
         </MoveList>
 
-        <Links>
-          {siteLink}
-          <LinkButton type="button" onClick={copyLink}>
-            {copied ? <TbCheck size={15} /> : <TbLink size={15} />}
-            {copied ? 'Link copied' : 'Copy link'}
-          </LinkButton>
-        </Links>
+        <AnalyseOnLichess
+          pgn={game.moves}
+          sourceUrl={game.url}
+          sans={replay.moves.map((move) => move.san)}
+          side={orientation}
+          ply={ply}
+        />
+
+        {(siteLink || shareUrl) && (
+          <Links>
+            {siteLink}
+            {shareUrl && (
+              <LinkButton type="button" onClick={copyLink}>
+                {copied ? <TbCheck size={15} /> : <TbLink size={15} />}
+                {copied ? 'Link copied' : 'Copy link'}
+              </LinkButton>
+            )}
+          </Links>
+        )}
       </Side>
     </Layout>
   )

@@ -11,6 +11,7 @@ import {
   TbDots,
   TbLayoutSidebarLeftCollapseFilled,
   TbLayoutSidebarLeftExpandFilled,
+  TbMicroscope,
   TbPlayerTrackPrevFilled,
   TbTrophy,
 } from 'react-icons/tb'
@@ -368,6 +369,20 @@ function SideBar() {
 
         {/* On phones this is in the More sheet too. */}
         <NavItem
+          icon={TbMicroscope}
+          label="Analyse"
+          collapsed={collapsed}
+          active={section === 'analyse'}
+          desktopOnly
+          link={(content) => (
+            <Link to="/analyse" className={classes.link}>
+              {content}
+            </Link>
+          )}
+        />
+
+        {/* On phones this is in the More sheet too. */}
+        <NavItem
           icon={TbTrophy}
           label="Leaderboard"
           collapsed={collapsed}
@@ -426,6 +441,7 @@ function SideBar() {
           active={
             section === 'compare' ||
             section === 'leaderboard' ||
+            section === 'analyse' ||
             section === 'recap' ||
             section === 'favourites'
           }
@@ -491,6 +507,15 @@ function SideBar() {
         >
           <TbTrophy size={ICON_SIZE} />
           Leaderboard
+        </Link>
+        <Link
+          to="/analyse"
+          className={classes.sheetLink}
+          data-active={section === 'analyse' || undefined}
+          onClick={closeMore}
+        >
+          <TbMicroscope size={ICON_SIZE} />
+          Analyse a game
         </Link>
         {!inSeason && sheetRecap}
         {sub ? (

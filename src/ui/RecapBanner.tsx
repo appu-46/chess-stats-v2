@@ -3,7 +3,7 @@
 // else the signed-in user's own account, else a picker. Dismissed, it stays
 // away until next season. Not on the home page (which has its own big
 // button) or on the recap pages themselves.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import styled, { keyframes } from 'styled-components'
 import { Link, useParams, useRouterState } from '@tanstack/react-router'
 import { TbPlayerTrackPrevFilled, TbX } from 'react-icons/tb'
@@ -77,10 +77,15 @@ const goStyles = `
   }
 `
 
+// Shrinks (and its text ends in "…") rather than pushing under the close
+// button on a narrow screen.
 const GoLink = styled.span`
+  display: flex;
   min-width: 0;
+  overflow: hidden;
 
   a {
+    max-width: 100%;
     ${goStyles}
   }
 `
@@ -144,8 +149,18 @@ function RecapBanner() {
   )
 
   const section = pathname.split('/').filter(Boolean)[0] ?? ''
-  if (year === null || dismissed || section === '' || section === 'recap')
-    return null
+  const hidden =
+    year === null || dismissed || section === '' || section === 'recap'
+
+  // While the strip floats over the bottom of the page, leave room under
+  // the page for it, so nothing (a board's controls, say) stays covered.
+  useEffect(() => {
+    if (hidden) return
+    document.body.classList.add('recap-strip-shown')
+    return () => document.body.classList.remove('recap-strip-shown')
+  }, [hidden])
+
+  if (hidden) return null
 
   const viewed = params.username
   const own: string | undefined = dbUser?.chessUserId ?? undefined
