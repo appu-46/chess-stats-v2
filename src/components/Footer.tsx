@@ -1,6 +1,8 @@
 import styled from 'styled-components'
 import { FaGithub, FaInstagram, FaLinkedin } from 'react-icons/fa'
+import { SiGmail } from 'react-icons/si'
 import { FaSquareXTwitter } from 'react-icons/fa6'
+import { contactHref } from '../helpers/contact'
 
 const StyledFooter = styled.footer`
   margin-top: 2rem;
@@ -39,6 +41,22 @@ const Version = styled.span`
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
   opacity: 0.5;
+`
+
+// The line inviting feedback: its link is the one thing here worth
+// noticing, so it's underlined.
+const Invite = styled(FooterText)`
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    transition: color 0.2s ease;
+  }
+
+  a:hover,
+  a:focus-visible {
+    color: var(--brand-soft);
+  }
 `
 
 const SocialLinks = styled.div`
@@ -100,11 +118,22 @@ function Footer() {
           >
             <FaSquareXTwitter />
           </SocialLink>
+          <SocialLink
+            href={contactHref('Chess Stats feedback')}
+            aria-label="Email me"
+            title="Email me: thoughts and criticism welcome"
+          >
+            <SiGmail />
+          </SocialLink>
           <Divider aria-hidden />
           <FooterText as="span" style={{ fontSize: '0.85rem' }}>
             Abhishek Prajapati
           </FooterText>
         </SocialLinks>
+        <Invite>
+          Thoughts or criticism?{' '}
+          <a href={contactHref('Chess Stats feedback')}>Write to me</a>
+        </Invite>
         <FooterText>
           © {new Date().getFullYear()} Chess Stats. All rights reserved.
         </FooterText>

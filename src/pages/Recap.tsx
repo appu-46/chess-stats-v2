@@ -2,7 +2,7 @@
 // big, in its own colour, made to be shown off. Each card that points at
 // games has a quiet way into them. Built from the same month downloads as
 // the Games page's year grid. Until the year is over it's "so far".
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import styled, { css } from 'styled-components'
 import { Link, useParams, useSearch } from '@tanstack/react-router'
 import dayjs from 'dayjs'
@@ -22,6 +22,7 @@ import { recapFacts } from '../helpers/recap'
 import { getTimeControls } from '../helpers/timeControls'
 import { platformSearch } from '../helpers/platform'
 import { gameSearch } from '../helpers/gameLink'
+import { contactHref } from '../helpers/contact'
 import { cardImage, shareOrDownload } from '../helpers/cardImage'
 import PageError from '../ui/PageError'
 import Spinner from '../ui/Spinner'
@@ -413,7 +414,7 @@ const Actions = styled.div`
   display: flex;
   justify-content: center;
   gap: 0.6rem;
-  padding: 0.9rem 1rem calc(0.9rem + env(safe-area-inset-bottom));
+  padding: 0.9rem 0.75rem calc(0.9rem + env(safe-area-inset-bottom));
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.55) 40%);
   pointer-events: none;
 
@@ -441,6 +442,14 @@ const actionStyles = css`
   background: rgba(20, 30, 26, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.16);
   backdrop-filter: blur(8px);
+  white-space: nowrap;
+
+  /* Phones: three of them side by side, on one line each. */
+  @media (max-width: 480px) {
+    gap: 0.4rem;
+    padding: 0.6rem 0.7rem;
+    font-size: 0.85rem;
+  }
 
   &:hover,
   &:focus-visible {
@@ -475,6 +484,29 @@ const ActionLink = styled.span`
 
   && a {
     color: #fff;
+  }
+`
+
+// After the last card, while people are still pleased: an easy way to say
+// what they think. On the page, not on a card, so it isn't in a saved image.
+const Feedback = styled.p`
+  margin: 0;
+  width: min(26rem, 100%);
+  text-align: center;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  opacity: 0.85;
+
+  && a {
+    font-weight: 700;
+    text-decoration: none;
+    color: light-dark(var(--brand), var(--brand-soft));
+  }
+
+  && a:hover,
+  && a:focus-visible {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 `
 
@@ -626,6 +658,13 @@ function Recap() {
   const [copied, setCopied] = useState(false)
   const shareSummary = useSaveCard()
 
+  // The action bar floats over the bottom of the page: leave room under
+  // the footer for it, so the footer isn't covered.
+  useEffect(() => {
+    document.body.classList.add('recap-actions-shown')
+    return () => document.body.classList.remove('recap-actions-shown')
+  }, [])
+
   const thisYear = dayjs().year()
   const joined = profile.data?.joined ? dayjs.unix(profile.data.joined) : null
   const requested = Number(search.year)
@@ -754,6 +793,15 @@ function Recap() {
           days={activity.days}
           failed={activity.failed}
         />
+      )}
+
+      {done && facts.totals.games > 0 && (
+        <Feedback>
+          Enjoyed your recap?{' '}
+          <a href={contactHref(`Chess Stats ${year} recap feedback`)}>
+            Tell me what you think →
+          </a>
+        </Feedback>
       )}
 
       <Actions>

@@ -138,3 +138,9 @@ body.recap-strip-shown {
     padding-bottom: 4rem;
   }
 }
+
+/* The recap page's action bar floats over the bottom of the page
+   (pages/Recap.tsx): room for it under the footer. */
+body.recap-actions-shown {
+  padding-bottom: 4.75rem;
+}

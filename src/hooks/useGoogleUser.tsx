@@ -13,13 +13,20 @@ function useGoogleUser() {
       const user = await getGoogleUser()
       if (!user) return null
 
-      await saveUser({
-        sub: user.sub,
-        firstName: user.given_name ?? '',
-        lastName: user.family_name ?? '',
-        profileURL: user.picture ?? '',
-        email: user.email ?? '',
-      })
+      // Keeping the user's row up to date is best-effort: if the database
+      // is down (maintenance, say), they're still signed in, which their
+      // browser already knows, rather than looking signed out.
+      try {
+        await saveUser({
+          sub: user.sub,
+          firstName: user.given_name ?? '',
+          lastName: user.family_name ?? '',
+          profileURL: user.picture ?? '',
+          email: user.email ?? '',
+        })
+      } catch (saveError) {
+        console.error(saveError)
+      }
       return user
     },
     staleTime: Infinity,
