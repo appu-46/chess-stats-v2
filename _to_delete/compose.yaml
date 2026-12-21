@@ -1,0 +1,23 @@
+# docker compose up --build   →   http://localhost:3000
+services:
+  chess-stats:
+    build:
+      context: .
+      args:
+        # Change this when the container serves a real domain.
+        SITE_URL: http://localhost:3000
+      secrets:
+        - env
+    image: chess-stats:latest
+    ports:
+      - '3000:8080'
+    # Runtime settings: GEMINI_API_KEY for player summaries, and the
+    # Supabase URL and anon key for the daily keep-awake ping.
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped
+
+secrets:
+  env:
+    file: .env

@@ -182,6 +182,35 @@ const SummaryValue = styled.span`
   font-variant-numeric: tabular-nums;
 `
 
+// A little extra: the summary's numbers double as the result filter.
+// Clicking 46 wins shows only the wins (again to show all); the games
+// count shows all. They look like plain numbers until hovered.
+const SummaryPick = styled.button<{ $color?: string; $dim: boolean }>`
+  padding: 0 0.1rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  opacity: ${({ $dim }) => ($dim ? 0.35 : 1)};
+
+  && {
+    color: ${({ $color }) => $color ?? 'inherit'};
+  }
+
+  &:hover {
+    opacity: 1;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+`
+
 // Above the table once filters are set: how many games they leave, a way
 // to clear them, and (from a day) the same filters across the year.
 const ListBar = styled.div`
@@ -1023,6 +1052,12 @@ type DayTotals = {
   change: number | null
 }
 
+const RESULT_PLURALS: Record<Result, string> = {
+  win: 'wins',
+  loss: 'losses',
+  draw: 'draws',
+}
+
 const FILTER_COLUMNS: Array<FilterKind> = [
   'result',
   'opponent',
@@ -1253,7 +1288,17 @@ function GameList({
               </SummaryIcon>
               <SummaryText>
                 <SummaryLabel>Games</SummaryLabel>
-                <SummaryValue>{scoped.length}</SummaryValue>
+                <SummaryValue>
+                  <SummaryPick
+                    type="button"
+                    $dim={false}
+                    aria-label={`Show all ${scoped.length} games`}
+                    title="Show all games"
+                    onClick={() => setFilters({ result: undefined })}
+                  >
+                    {scoped.length}
+                  </SummaryPick>
+                </SummaryValue>
               </SummaryText>
             </SummaryItem>
             <SummaryItem>
@@ -1278,15 +1323,27 @@ function GameList({
               <SummaryText>
                 <SummaryLabel>W · L · D</SummaryLabel>
                 <SummaryValue>
-                  <span style={{ color: RESULT_COLORS.win }}>{counts.win}</span>
-                  <span style={{ opacity: 0.4 }}> · </span>
-                  <span style={{ color: RESULT_COLORS.loss }}>
-                    {counts.loss}
-                  </span>
-                  <span style={{ opacity: 0.4 }}> · </span>
-                  <span style={{ color: RESULT_COLORS.draw }}>
-                    {counts.draw}
-                  </span>
+                  {(['win', 'loss', 'draw'] as const).map((key, index) => (
+                    <Fragment key={key}>
+                      {index > 0 && <span style={{ opacity: 0.4 }}> · </span>}
+                      <SummaryPick
+                        type="button"
+                        $color={RESULT_COLORS[key]}
+                        // With one result picked, the others fade.
+                        $dim={Boolean(filters.result) && filters.result !== key}
+                        aria-pressed={filters.result === key}
+                        aria-label={`Show only the ${counts[key]} ${RESULT_PLURALS[key]}`}
+                        title={`Show only ${RESULT_PLURALS[key]}`}
+                        onClick={() =>
+                          setFilters({
+                            result: filters.result === key ? undefined : key,
+                          })
+                        }
+                      >
+                        {counts[key]}
+                      </SummaryPick>
+                    </Fragment>
+                  ))}
                 </SummaryValue>
               </SummaryText>
             </SummaryItem>

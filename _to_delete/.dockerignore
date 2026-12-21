@@ -1,0 +1,20 @@
+# Keep the build context small and keys out of the image. .env reaches
+# the build only as a secret (see Dockerfile).
+node_modules
+dist
+dist-ssr
+server
+.git
+.github
+.netlify
+.kilo
+.claude
+.vscode
+.env
+.env.*
+*.local
+*.tsbuildinfo
+.DS_Store
+Dockerfile
+compose.yaml
+.dockerignore
