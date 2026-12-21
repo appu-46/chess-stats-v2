@@ -194,3 +194,19 @@ export function kingSquares(fen: string): { white: string; black: string } {
   })
   return squares
 }
+
+// How long a move took, from a clock comment: "2:13:39.6" -> "2h 13m",
+// "0:03:10.5" -> "3m 11s", "0:00:04.4" -> "4s". For daily games, where
+// the comment is the time spent on the move rather than a clock.
+export function formatMoveTime(clock: string): string {
+  const [hours = '0', minutes = '0', seconds = '0'] = clock.split(':')
+  const total = Math.round(
+    Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds),
+  )
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  if (h > 0) return `${h}h ${m}m`
+  if (m > 0) return `${m}m ${s}s`
+  return `${s}s`
+}

@@ -16,6 +16,7 @@ import { TbChartLine, TbCheck, TbDownload, TbShare } from 'react-icons/tb'
 import useProfile from '../hooks/useProfile'
 import usePlatform from '../hooks/usePlatform'
 import useArchiveMonths from '../hooks/useArchiveMonths'
+import useUpsertChessUser from '../hooks/useUpsertChessUser'
 import useYearActivity from '../hooks/useYearActivity'
 import { countsFor, monthsToLoad } from '../helpers/activityCalendar'
 import { recapFacts } from '../helpers/recap'
@@ -657,6 +658,13 @@ function Recap() {
   const archive = useArchiveMonths(username, platform)
   const [copied, setCopied] = useState(false)
   const shareSummary = useSaveCard()
+  const { mutate: saveProfile } = useUpsertChessUser()
+
+  // Count recap visitors in chess_profile like profile visitors, once
+  // per player (the row is keyed by platform and player id).
+  useEffect(() => {
+    if (profile.data) saveProfile(profile.data)
+  }, [profile.data?.platform, profile.data?.playerId])
 
   // The action bar floats over the bottom of the page: leave room under
   // the footer for it, so the footer isn't covered.

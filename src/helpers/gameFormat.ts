@@ -28,3 +28,14 @@ export function formatTimeControl(raw: string): string {
   const label = Number.isInteger(minutes) ? String(minutes) : minutes.toFixed(1)
   return `${label}+${increment}`
 }
+
+// Daily games (days per move) rather than a live clock. chess.com writes
+// "1/259200" (seconds per move), lichess "3d", and both name the class.
+export function isDailyGame(timeClass: string, timeControl: string): boolean {
+  return (
+    timeClass === 'daily' ||
+    timeClass === 'correspondence' ||
+    /^1\/\d+$/.test(timeControl) ||
+    /^\d+d$/.test(timeControl)
+  )
+}

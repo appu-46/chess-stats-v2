@@ -29,9 +29,13 @@ import {
   buildReplay,
   clocksAt,
   formatClock,
+  formatMoveTime,
   gameEnding,
   kingSquares,
 } from '../helpers/gameReplay'
+import { formatTimeControl, isDailyGame } from '../helpers/gameFormat'
+import { getTimeControls } from '../helpers/timeControls'
+import useProfile from '../hooks/useProfile'
 import { PLATFORM_LABELS } from '../helpers/platform'
 import {
   playSound,
@@ -265,6 +269,14 @@ const MoveNumber = styled.li`
   opacity: 0.45;
 `
 
+const MoveTime = styled.span`
+  float: right;
+  font-size: 0.78rem;
+  font-weight: 400;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+`
+
 const MoveButton = styled.button<{ $active: boolean }>`
   width: 100%;
   padding: 0.3rem 0.5rem;
@@ -364,6 +376,36 @@ function hostOf(url: string) {
   }
 }
 
+// A player's title (GM, IM...) beside their name. Games from chess.com
+// don't carry titles, so they're looked up with the profile (cached, so
+// it's shared with the profile pages and the hover card). Lichess games
+// don't need the lookup, but it costs nothing from the cache.
+const TitleBadge = styled.span`
+  flex-shrink: 0;
+  padding: 0.1rem 0.4rem;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: #7d2828;
+`
+
+function PlayerTitle({
+  name,
+  platform,
+}: {
+  name: string
+  platform: Platform | null
+}) {
+  const { data } = useProfile(
+    platform ? name : undefined,
+    platform ?? undefined,
+  )
+  if (!data?.title) return null
+  return <TitleBadge>{data.title}</TitleBadge>
+}
+
 function squareTint(color: string) {
   return { background: `color-mix(in srgb, ${color} 62%, transparent)` }
 }
@@ -430,6 +472,7 @@ function GameViewer({
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(readMuted)
   const total = replay?.moves.length ?? 0
+  const daily = isDailyGame(game.time_class, game.TimeControl)
   const activeMove = useRef<HTMLButtonElement>(null)
   const moveList = useRef<HTMLOListElement>(null)
 
@@ -540,12 +583,15 @@ function GameViewer({
   }
 
   function playerBar(side: 'white' | 'black') {
-    const clock = clocks[side]
+    // Daily games: the clock comments are time spent per move, shown on the
+    // moves themselves instead of as a clock.
+    const clock = daily ? null : clocks[side]
     const name = side === 'white' ? game.whitePlayer : game.blackPlayer
     const rating = side === 'white' ? game.WhiteElo : game.BlackElo
     return (
       <PlayerBar>
         <SideDot $side={side} title={side === 'white' ? 'White' : 'Black'} />
+        <PlayerTitle name={name} platform={platform} />
         <PlayerName>
           {platform ? (
             <PlayerHoverCard
@@ -571,6 +617,20 @@ function GameViewer({
   }
 
   const top = orientation === 'white' ? 'black' : 'white'
+
+  // "Blitz · 3+2", "Daily · 3 days per move", or just the class when the
+  // platform's own names aren't known (a pasted PGN).
+  const controlLabel =
+    (platform &&
+      getTimeControls(platform).find(
+        (entry) => entry.timeClass === game.time_class,
+      )?.label) ||
+    game.time_class.charAt(0).toUpperCase() + game.time_class.slice(1)
+  const timeFormat = daily
+    ? `${controlLabel} · ${formatTimeControl(game.TimeControl)} per move`
+    : formatTimeControl(game.TimeControl) === '—'
+      ? controlLabel
+      : `${controlLabel} · ${formatTimeControl(game.TimeControl)}`
 
   // The final position marks the kings: green for the winner, red for the
   // loser, blue-grey for a draw, each with how it ended.
@@ -730,6 +790,7 @@ function GameViewer({
           <strong>
             {[game.Result, game.Termination].filter(Boolean).join(' · ')}
           </strong>
+          <span>{timeFormat}</span>
           {game.opening && <span>{game.opening}</span>}
         </Summary>
 
@@ -756,6 +817,9 @@ function GameViewer({
                   onClick={() => step(index + 1)}
                 >
                   {move.san}
+                  {daily && move.clock && (
+                    <MoveTime>{formatMoveTime(move.clock)}</MoveTime>
+                  )}
                 </MoveButton>
               </li>
             )

@@ -3,6 +3,7 @@ import {
   buildReplay,
   clocksAt,
   formatClock,
+  formatMoveTime,
   gameEnding,
   kingSquares,
 } from './gameReplay'
@@ -113,5 +114,14 @@ describe('kingSquares', () => {
       white: 'a1',
       black: 'e6',
     })
+  })
+})
+
+describe('formatMoveTime', () => {
+  it('reads a move time for a daily game', () => {
+    expect(formatMoveTime('2:13:39.6')).toBe('2h 13m')
+    expect(formatMoveTime('0:03:10.5')).toBe('3m 11s')
+    expect(formatMoveTime('0:00:04.4')).toBe('4s')
+    expect(formatMoveTime('0:00:00')).toBe('0s')
   })
 })
