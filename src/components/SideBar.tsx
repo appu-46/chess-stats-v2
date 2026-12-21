@@ -35,6 +35,9 @@ import {
 } from '../helpers/platform'
 import DarkModeToggle from '../ui/DarkModeToggle'
 import { recapSeasonYear } from '../helpers/recap'
+import useDesignerSignature from '../hooks/useDesignerSignature'
+import SignatureLogo from '../ui/SignatureLogo'
+import PencilFilter from '../ui/PencilFilter'
 import { useLogoSrc } from './Header'
 import type { ReactNode } from 'react'
 import type { IconType } from 'react-icons'
@@ -163,6 +166,8 @@ function SideBar() {
   const [moreOpen, setMoreOpen] = useState(false)
   const closeMore = () => setMoreOpen(false)
   const logoSrc = useLogoSrc()
+  // Seven quick clicks on the knight: the designer's signature.
+  const signature = useDesignerSignature()
 
   useEffect(() => {
     document.body.classList.toggle('sidebar-expanded', !collapsed)
@@ -292,11 +297,17 @@ function SideBar() {
             search={{ changeUsername: false }}
             className={classes.brand}
             aria-label="Chess Stats home"
+            onClick={signature.onLogoClick}
           >
-            <img className={classes.brandLogo} src={logoSrc} alt="" />
+            <SignatureLogo
+              signature={signature}
+              src={logoSrc}
+              className={classes.brandLogo}
+            />
             <span className={classes.brandName}>Chess Stats</span>
           </Link>
         </Tooltip>
+        {signature.sketched && <PencilFilter />}
       </div>
 
       <div className={classes.links}>

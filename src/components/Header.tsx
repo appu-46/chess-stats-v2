@@ -1,8 +1,10 @@
 import { useMantineColorScheme } from '@mantine/core'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import '@mantine/core/styles.css'
 import styled from 'styled-components'
 import DarkModeToggle from '../ui/DarkModeToggle'
+import SignatureLogo from '../ui/SignatureLogo'
+import useDesignerSignature from '../hooks/useDesignerSignature'
 
 export const StyledHeader = styled.header`
   margin: 1rem 0;
@@ -20,13 +22,25 @@ export const StyledHeader = styled.header`
   }
 `
 
-export const Logo = styled.img`
-  width: 4rem;
-  height: 4rem;
+// The knight, a link home that also takes the designer's signature.
+const LogoLink = styled.span`
+  a {
+    display: inline-flex;
+    border-radius: 12px;
+  }
+
+  img,
+  svg {
+    width: 4rem;
+    height: 4rem;
+  }
 
   @media (max-width: 768px) {
-    width: 3rem;
-    height: 3rem;
+    img,
+    svg {
+      width: 3rem;
+      height: 3rem;
+    }
   }
 `
 
@@ -46,16 +60,25 @@ export function useLogoSrc() {
 // lives at the top of the sidebar (or in CompactHeader on phones).
 export default function Header() {
   const logoSrc = useLogoSrc()
-  const navigate = useNavigate()
-
-  function handleClick() {
-    navigate({ to: '/', search: { changeUsername: false } })
-  }
+  const signature = useDesignerSignature()
 
   return (
     <>
       <StyledHeader>
-        <Logo src={logoSrc} alt="webapp logo" onClick={() => handleClick()} />
+        <LogoLink>
+          <Link
+            to="/"
+            search={{ changeUsername: false }}
+            aria-label="Chess Stats home"
+            onClick={signature.onLogoClick}
+          >
+            <SignatureLogo
+              signature={signature}
+              src={logoSrc}
+              notePlacement="below"
+            />
+          </Link>
+        </LogoLink>
         <Title> Chess Stats </Title>
       </StyledHeader>
     </>
@@ -83,7 +106,8 @@ const CompactBrand = styled.div`
     text-decoration: none;
   }
 
-  img {
+  img,
+  svg {
     width: 1.75rem;
     height: 1.75rem;
   }
@@ -100,13 +124,22 @@ const CompactBrand = styled.div`
 // page has its own big title, so it gets the switch alone.
 export function CompactHeader({ showBrand }: { showBrand: boolean }) {
   const logoSrc = useLogoSrc()
+  const signature = useDesignerSignature()
 
   return (
     <StyledCompactHeader>
       {showBrand ? (
         <CompactBrand>
-          <Link to="/" search={{ changeUsername: false }}>
-            <img src={logoSrc} alt="" />
+          <Link
+            to="/"
+            search={{ changeUsername: false }}
+            onClick={signature.onLogoClick}
+          >
+            <SignatureLogo
+              signature={signature}
+              src={logoSrc}
+              notePlacement="below"
+            />
             <span>Chess Stats</span>
           </Link>
         </CompactBrand>

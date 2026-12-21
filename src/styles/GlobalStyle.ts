@@ -3,6 +3,13 @@ import { createGlobalStyle } from 'styled-components'
 
 export const GlobalStyle = createGlobalStyle`
 
+  /* The designer's signature (seven clicks on the sidebar knight): every
+     icon is redrawn in pencil (ui/PencilFilter.tsx). Charts, the board and
+     the knight itself draw their own. */
+  html[data-sketch] svg:is(.tabler-icon, [stroke='currentColor'], [fill='currentColor']) {
+    filter: url(#pencil-icons);
+  }
+
   :root {
     /* Soft sage-mint brand palette */
     --brand: #34a37e;                 /* base sage — light-mode accent (text, icons, borders) */

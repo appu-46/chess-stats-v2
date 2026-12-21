@@ -1,7 +1,9 @@
 import styled from 'styled-components'
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import { TbMapSearch } from 'react-icons/tb'
+import { isNoseyPath } from '../helpers/nosey'
 import { MessageCard, MessageIcon } from './PageError'
+import Rickroll from './Rickroll'
 
 // The same card as PageError; only the text and the link are its own.
 const Card = styled(MessageCard)`
@@ -27,6 +29,10 @@ const Card = styled(MessageCard)`
 `
 
 function PageNotFound() {
+  const { pathname } = useLocation()
+  // Looking for the admin panel? There's something for you.
+  if (isNoseyPath(pathname)) return <Rickroll />
+
   return (
     <Card>
       <MessageIcon>
