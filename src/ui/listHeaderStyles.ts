@@ -17,3 +17,44 @@ export const listHeaderStyles = css`
   letter-spacing: 0.08em;
   text-transform: uppercase;
 `
+
+// A column name that does something (filters or sorts the list): no
+// outline, just a tint on hover and while its menu is open.
+export const headerControlStyles = css`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: -0.3rem 0;
+  padding: 0.3rem 0.6rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+
+  &&& span {
+    color: inherit;
+  }
+
+  &:hover,
+  &:has([aria-expanded='true']) {
+    background: light-dark(rgba(52, 163, 126, 0.14), rgba(110, 231, 183, 0.12));
+  }
+
+  &:focus-visible,
+  &:has(:focus-visible) {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+`
+
+// A set filter: tinted, so it stands out from the unset ones.
+export const headerControlActiveStyles = css`
+  &,
+  &:hover {
+    background: light-dark(rgba(52, 163, 126, 0.2), rgba(110, 231, 183, 0.18));
+  }
+`

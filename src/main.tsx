@@ -30,6 +30,7 @@ import { RouteError } from './ui/PageError.tsx'
 import { validatePlatformSearch } from './helpers/platform.ts'
 import { validateCompareSearch } from './helpers/compareSearch.ts'
 import { validateLeaderboardSearch } from './helpers/leaderboardSearch.ts'
+import { parseResult, pickFilters } from './helpers/gameFilters.ts'
 import type { MantineColorsTuple } from '@mantine/core'
 
 const queryClient = new QueryClient({
@@ -223,6 +224,15 @@ const gamesRoute = createRoute({
       ...(searchString(search.game)
         ? { game: searchString(search.game) }
         : ({} as { game?: string })),
+      // Filters (helpers/gameFilters.ts). With an opponent, opening or
+      // time control and no day, the page lists the whole year's matches.
+      // Left out when unset, like `game`.
+      ...pickFilters({
+        result: parseResult(search.result),
+        opponent: searchString(search.opponent),
+        opening: searchString(search.opening),
+        tc: searchString(search.tc),
+      }),
       ...validatePlatformSearch(search),
     }
   },

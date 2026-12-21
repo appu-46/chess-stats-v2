@@ -8,14 +8,15 @@ import {
   useSearch,
 } from '@tanstack/react-router'
 import dayjs from 'dayjs'
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { FaChevronDown, FaChevronLeft, FaChevronRight } from 'react-icons/fa6'
 import { FaChartPie, FaGamepad } from 'react-icons/fa'
 import { MdGames } from 'react-icons/md'
 import { SiTarget } from 'react-icons/si'
 import { FiArrowLeft } from 'react-icons/fi'
-import { TbPlayerPlay } from 'react-icons/tb'
+import { TbArrowDown, TbArrowUp, TbPlayerPlay, TbX } from 'react-icons/tb'
+import { useMediaQuery } from '@mantine/hooks'
 import { Modal } from '@mantine/core'
 import useProfile from '../hooks/useProfile'
 import usePlatform from '../hooks/usePlatform'
@@ -27,7 +28,7 @@ import ActivityCalendar from '../ui/ActivityCalendar'
 import { monthsToLoad } from '../helpers/activityCalendar'
 import { useProgressiveTransform } from '../hooks/useProgressiveTransform'
 import Spinner from '../ui/Spinner'
-import { listHeaderStyles } from '../ui/listHeaderStyles'
+import { headerControlStyles, listHeaderStyles } from '../ui/listHeaderStyles'
 import { parseDayKey } from '../helpers/DateFormat'
 import PageHeader from '../ui/PageHeader'
 import {
@@ -45,6 +46,15 @@ import { formatTimeControl, shortTermination } from '../helpers/gameFormat'
 import PageError from '../ui/PageError'
 import { gameId } from '../helpers/gameLink'
 import GameViewerModal, { opensViewer } from '../ui/GameViewerModal'
+import FilterMenu, { filterLabel } from '../ui/FilterMenu'
+import useYearActivity from '../hooks/useYearActivity'
+import {
+  LIST_FILTERS,
+  hasListFilter,
+  matchesFilters,
+  pickFilters,
+} from '../helpers/gameFilters'
+import type { FilterKind, GameFilters } from '../helpers/gameFilters'
 import type { Result } from '../ui/GameResult'
 import type { PlayerProfile } from '../helpers/normalizePlayer'
 import type { TransformedGame } from '../helpers/transformGame'
@@ -172,79 +182,172 @@ const SummaryValue = styled.span`
   font-variant-numeric: tabular-nums;
 `
 
-const Filters = styled.div`
+// Above the table once filters are set: how many games they leave, a way
+// to clear them, and (from a day) the same filters across the year.
+const ListBar = styled.div`
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  min-height: 2rem;
+  font-size: 0.88rem;
 `
 
-const FilterChip = styled.button<{ $active: boolean; $color?: string }>`
+const ListCount = styled.span`
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+`
+
+const ClearFilters = styled.button`
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.35rem 0.85rem;
-  border-radius: 999px;
+  gap: 0.3rem;
+  min-height: 2rem;
+  padding: 0 0.4rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
-  color: ${({ $active }) => ($active ? 'var(--on-brand)' : 'inherit')};
-  background: ${({ $active }) =>
-    $active ? 'var(--brand-fill)' : 'transparent'};
-  border: 1px solid
-    ${({ $active }) => ($active ? 'transparent' : 'var(--brand-border)')};
-  opacity: ${({ $active }) => ($active ? 1 : 0.8)};
+
+  &&& span {
+    color: inherit;
+  }
 
   &:hover {
+    background: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.06));
+  }
+`
+
+const YearLink = styled.span`
+  margin-left: auto;
+  font-weight: 600;
+
+  a {
+    color: light-dark(var(--brand), var(--brand-soft));
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+`
+
+// Phones have no header row: the same filters sit above the cards.
+const PhoneFilters = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+`
+
+const HeaderCell = styled.span`
+  display: flex;
+  align-items: center;
+  min-width: 0;
+`
+
+const SortButton = styled.button<{ $active: boolean }>`
+  ${headerControlStyles}
+  margin-left: -0.6rem;
+
+  svg {
+    opacity: ${({ $active }) => ($active ? 1 : 0.45)};
+  }
+
+  &:hover svg {
     opacity: 1;
   }
-
-  &::before {
-    content: '';
-    display: ${({ $color }) => ($color ? 'block' : 'none')};
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: ${({ $color }) => $color};
-  }
 `
 
-const ChipCount = styled.span`
-  font-variant-numeric: tabular-nums;
-  opacity: 0.7;
-`
+// A day's games in a year list start under a heading with the day's
+// tally. Sticks to the top of the list while its games scroll past.
+const DayHeading = styled.div`
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 0.5rem 0.4rem;
+  /* The page shows through the list now: the page's own green, frosted
+     over the rows scrolling under it. */
+  background: light-dark(rgba(225, 242, 234, 0.85), rgba(11, 27, 21, 0.85));
+  backdrop-filter: blur(10px);
+  font-size: 0.85rem;
 
-// Neutral (not green) so the green page doesn't show through and blur
-// with the green win rows; the result tints are the only colour inside.
-const Panel = styled.div`
-  border-radius: 16px;
-  background: #121517;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
-  padding: 0.75rem;
-
-  [data-mantine-color-scheme='light'] & {
-    background: #fbfcfc;
-    border: 1px solid rgba(0, 0, 0, 0.08);
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+  &:first-child {
+    padding-top: 0.25rem;
   }
 
   @media (max-width: 768px) {
-    padding: 0.5rem;
+    position: static;
   }
 `
 
+const DayName = styled.span`
+  font-weight: 700;
+`
+
+const DayTally = styled.span`
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.75rem;
+  font-variant-numeric: tabular-nums;
+`
+
+const MissingNote = styled.p`
+  margin: 0;
+  font-size: 0.85rem;
+  opacity: 0.75;
+`
+
+const ShowMore = styled.button`
+  display: block;
+  width: 100%;
+  margin-top: 0.5rem;
+  min-height: 2.75rem;
+  border-radius: 10px;
+  border: 1px dashed var(--brand-border);
+  background: transparent;
+  color: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &&& span {
+    color: inherit;
+    opacity: 0.65;
+    font-weight: 500;
+  }
+
+  &:hover {
+    background: light-dark(rgba(52, 163, 126, 0.06), rgba(110, 231, 183, 0.06));
+  }
+`
+
+// No backdrop: the header bar and the tinted rows sit straight on the
+// page.
+const Panel = styled.div``
+
 const COLUMNS =
-  '7rem minmax(0, 1.4fr) minmax(0, 1.6fr) 5.5rem 4rem 4.5rem 1.5rem'
+  '7rem minmax(0, 1.4fr) minmax(0, 1.6fr) 5.5rem 5rem 5.5rem 1.5rem'
 // Mid widths: narrower numeric columns so names and openings keep room.
 const COLUMNS_MID =
-  '6.5rem minmax(0, 1.5fr) minmax(0, 1.3fr) 3.75rem 3rem 3.5rem 1rem'
+  '6.5rem minmax(0, 1.5fr) minmax(0, 1.3fr) 4.75rem 4.75rem 5rem 1rem'
 
 const TableHeader = styled.div`
   display: grid;
   grid-template-columns: ${COLUMNS};
   gap: 1rem;
-  padding: 0.55rem 1rem;
+  padding: 0.7rem 1rem;
   ${listHeaderStyles}
+  /* Bigger than other lists' headers: these are the filters and sorts. */
+  font-size: 0.8rem;
 
   @media (max-width: 1100px) {
     grid-template-columns: ${COLUMNS_MID};
@@ -259,7 +362,6 @@ const TableHeader = styled.div`
 const GamesList = styled.div`
   display: flex;
   flex-direction: column;
-  gap: 0.4rem;
   max-height: 68vh;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -278,52 +380,21 @@ const GameRow = styled.a<{ $result: Result }>`
   align-items: center;
   gap: 1rem;
   padding: 0.7rem 1rem;
-  border-radius: 10px;
   color: inherit;
   text-decoration: none;
-  /* A faint wash of the result colour, plus a solid bar on the left edge. */
-  background: color-mix(
-    in srgb,
-    ${({ $result }) => RESULT_COLORS[$result]} 7%,
-    transparent
-  );
-  border: 1px solid
-    color-mix(
-      in srgb,
-      ${({ $result }) => RESULT_COLORS[$result]} 16%,
-      transparent
-    );
+  /* Flat rows: a hairline between them and the result colour as a bar on
+     the left edge; a wash of that colour on hover. */
+  border-bottom: 1px solid
+    light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.07));
   box-shadow: inset 3px 0 0 ${({ $result }) => RESULT_COLORS[$result]};
 
   &:hover,
   &:focus-visible {
     background: color-mix(
       in srgb,
-      ${({ $result }) => RESULT_COLORS[$result]} 13%,
-      transparent
-    );
-    border-color: color-mix(
-      in srgb,
-      ${({ $result }) => RESULT_COLORS[$result]} 35%,
-      transparent
-    );
-  }
-
-  [data-mantine-color-scheme='light'] & {
-    background: color-mix(
-      in srgb,
       ${({ $result }) => RESULT_COLORS[$result]} 9%,
-      rgba(255, 255, 255, 0.6)
+      transparent
     );
-
-    &:hover,
-    &:focus-visible {
-      background: color-mix(
-        in srgb,
-        ${({ $result }) => RESULT_COLORS[$result]} 15%,
-        rgba(255, 255, 255, 0.8)
-      );
-    }
   }
 
   @media (max-width: 1100px) {
@@ -386,7 +457,7 @@ const PlayerLine = styled.span<{ $isPlayer: boolean }>`
   font-size: ${({ $isPlayer }) => ($isPlayer ? '0.85rem' : '0.95rem')};
   font-weight: ${({ $isPlayer }) => ($isPlayer ? 400 : 600)};
 
-  & > :not(${SideDot}) {
+  & > :not([data-colour]) {
     opacity: ${({ $isPlayer }) => ($isPlayer ? 0.72 : 1)};
   }
 `
@@ -780,6 +851,19 @@ function Games() {
     )
   }
 
+  // An opponent, opening or time control without a day: every game of
+  // the year that matches (the recap's cards link here).
+  if (username && search.year && !search.day && hasListFilter(search)) {
+    return (
+      <YearGames
+        username={username}
+        year={search.year}
+        profile={profile}
+        platform={platform}
+      />
+    )
+  }
+
   if (!username || !search.year || !search.month || !search.day) {
     return <YearView />
   }
@@ -809,6 +893,64 @@ function Games() {
       playerName={playerName}
       profile={profile}
       platform={platform}
+    />
+  )
+}
+
+// Loads every month of the year (the same downloads the year grid and
+// recap use, so they're often cached) and lists the games that match.
+function YearGames({
+  username,
+  year,
+  profile,
+  platform,
+}: {
+  username: string
+  year: string
+  profile: PlayerProfile | undefined
+  platform: ReturnType<typeof usePlatform>
+}) {
+  const archiveMonths = useArchiveMonths(username, platform)
+  // chess.com says which months have games; until it does, load nothing.
+  const ready = platform !== 'chess.com' || Boolean(archiveMonths)
+  const months = ready
+    ? monthsToLoad(
+        Number(year),
+        profile?.joined ? dayjs.unix(profile.joined) : null,
+        archiveMonths,
+      )
+    : []
+  const { games, loaded, failed, total } = useYearActivity(
+    username,
+    platform,
+    Number(year),
+    months,
+  )
+
+  if (!ready || loaded + failed < total) {
+    return (
+      <Spinner
+        loadingMsg={
+          total
+            ? `Loading ${year}: ${loaded} of ${total} months`
+            : `Loading ${year}`
+        }
+      />
+    )
+  }
+  if (failed === total && total > 0) {
+    return <PageError error={new Error(`Couldn't load ${year}'s games.`)} />
+  }
+
+  return (
+    <GameList
+      // Newest first, like a day's list.
+      games={[...games].reverse()}
+      username={username}
+      profile={profile}
+      platform={platform}
+      year={year}
+      missingMonths={failed}
     />
   )
 }
@@ -864,26 +1006,78 @@ function DayGames({
   )
 }
 
-type Filter = 'all' | Result
+// Rows drawn at first, and added per "Show more": a busy year runs to
+// thousands of games.
+const PAGE_SIZE = 100
+
+type SortKey = 'date' | 'moves'
+type Sort = { key: SortKey; dir: 'asc' | 'desc' }
+
+// One day's games in a year list, for its heading.
+type DayTotals = {
+  games: number
+  win: number
+  loss: number
+  draw: number
+  // Net rating change, when the games say.
+  change: number | null
+}
+
+const FILTER_COLUMNS: Array<FilterKind> = [
+  'result',
+  'opponent',
+  'opening',
+  'tc',
+]
+
+// The part of the opening's name after its family ("Alapin Variation" of
+// "Sicilian Defense Alapin Variation"), shown under the family.
+function openingVariation(game: StandardGame) {
+  const { opening, openingFamily } = game
+  if (!opening || !openingFamily || !opening.startsWith(openingFamily))
+    return ''
+  return opening.slice(openingFamily.length).replace(/^[\s:,-]+/, '')
+}
 
 function GameList({
   games,
   username,
   profile,
   platform,
+  year,
+  missingMonths = 0,
 }: {
   games: Array<StandardGame>
   username: string
   profile: PlayerProfile | undefined
   platform: ReturnType<typeof usePlatform>
+  // Set when the list is a year's matches rather than one day's games.
+  year?: string
+  missingMonths?: number
 }) {
-  const [filter, setFilter] = useState<Filter>('all')
   const router = useRouter()
   const navigate = useNavigate({ from: '/games/$username' })
 
   // The game open in the viewer is named in the URL (?game=<id>), so the
-  // address can be shared and Back closes the viewer.
-  const { game: openGameId } = useSearch({ from: '/games/$username' })
+  // address can be shared and Back closes the viewer. So are the filters.
+  const search = useSearch({ from: '/games/$username' })
+  const openGameId = search.game
+  const filters = pickFilters(search)
+  const filtersKey = JSON.stringify(filters)
+  const [visible, setVisible] = useState(PAGE_SIZE)
+  useEffect(() => setVisible(PAGE_SIZE), [filtersKey])
+  const [sortState, setSort] = useState<Sort | null>(null)
+  const isPhone = useMediaQuery('(max-width: 768px)')
+
+  function setFilters(patch: GameFilters) {
+    navigate({
+      search: (previous) => ({ ...previous, ...patch, game: undefined }),
+      // Keep the day's games that came along from the dashboard chart.
+      state: true,
+      replace: true,
+      resetScroll: false,
+    })
+  }
   const viewedGame =
     (openGameId && games.find((game) => gameId(game.url) === openGameId)) ||
     null
@@ -930,32 +1124,94 @@ function GameList({
     })
   }
 
+  // The summary counts the games the other filters leave, so the result
+  // filter narrows the list without zeroing the score.
+  const scoped = games.filter((game) =>
+    matchesFilters(game, filters, username, 'result'),
+  )
   const counts: Record<Result, number> = { win: 0, loss: 0, draw: 0 }
-  for (const game of games) counts[game.resultForPlayer as Result]++
+  for (const game of scoped) counts[game.resultForPlayer as Result]++
   const points = counts.win + counts.draw / 2
 
   // Every game here is from the one day that was clicked on the chart.
-  const day = games[0]?.gameEndDate
-    ? parseDayKey(games[0].gameEndDate).toLocaleDateString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      })
-    : ''
+  const day = year
+    ? [
+        year,
+        ...LIST_FILTERS.flatMap((kind) => {
+          const value = filters[kind]
+          return value ? [filterLabel(kind, value)] : []
+        }),
+      ].join(' · ')
+    : games[0]?.gameEndDate
+      ? parseDayKey(games[0].gameEndDate).toLocaleDateString('en-US', {
+          weekday: 'short',
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        })
+      : ''
 
-  const shown =
-    filter === 'all'
-      ? games
-      : games.filter((game) => game.resultForPlayer === filter)
+  const matching = filters.result
+    ? scoped.filter((game) => game.resultForPlayer === filters.result)
+    : scoped
+
+  // A day reads in the order it was played; a year newest first.
+  const sort: Sort = sortState ?? { key: 'date', dir: year ? 'desc' : 'asc' }
+  function sortBy(key: SortKey) {
+    setSort(
+      sort.key === key
+        ? { key, dir: sort.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: 'desc' },
+    )
+  }
+  const sorted = [...matching].sort((a, b) => {
+    const delta =
+      sort.key === 'moves' ? a.moveCount - b.moveCount : a.endTime - b.endTime
+    return sort.dir === 'asc' ? delta : -delta
+  })
+  const shown = sorted.slice(0, visible)
+
+  // A year's list, in date order, comes in days, each under a heading.
+  const grouped = Boolean(year) && sort.key === 'date'
+  const days = new Map<string, DayTotals>()
+  if (grouped) {
+    for (const game of matching) {
+      let totals = days.get(game.gameEndDate)
+      if (!totals) {
+        totals = { games: 0, win: 0, loss: 0, draw: 0, change: null }
+        days.set(game.gameEndDate, totals)
+      }
+      totals.games++
+      totals[game.resultForPlayer as Result]++
+      if (game.ratingChange != null) {
+        totals.change = (totals.change ?? 0) + game.ratingChange
+      }
+    }
+  }
 
   const lowerUsername = username.toLowerCase()
-  const filters: Array<{ key: Filter; label: string; count: number }> = [
-    { key: 'all', label: 'All', count: games.length },
-    { key: 'win', label: 'Wins', count: counts.win },
-    { key: 'loss', label: 'Losses', count: counts.loss },
-    { key: 'draw', label: 'Draws', count: counts.draw },
-  ]
+  // From a day, the same filters across its whole year.
+  const dayYear = games[0]?.gameEndDate.slice(0, 4)
+  const anyFilter = Object.values(filters).some(Boolean)
+  const filterProps = { games, filters, username, onChange: setFilters }
+
+  function sortHeader(key: SortKey, label: string) {
+    const active = sort.key === key
+    const Arrow = active && sort.dir === 'asc' ? TbArrowUp : TbArrowDown
+    return (
+      <HeaderCell>
+        <SortButton
+          type="button"
+          $active={active}
+          onClick={() => sortBy(key)}
+          aria-label={`Sort by ${label.toLowerCase()}${active ? `, now ${sort.dir === 'asc' ? 'ascending' : 'descending'}` : ''}`}
+        >
+          <span>{label}</span>
+          <Arrow size={15} aria-hidden />
+        </SortButton>
+      </HeaderCell>
+    )
+  }
 
   return (
     <PageContainer>
@@ -978,7 +1234,7 @@ function GameList({
             }
           }}
         >
-          <FiArrowLeft size={14} /> Back to dashboard
+          <FiArrowLeft size={14} /> {year ? 'Back' : 'Back to dashboard'}
         </Link>
       </BackLink>
 
@@ -997,7 +1253,7 @@ function GameList({
               </SummaryIcon>
               <SummaryText>
                 <SummaryLabel>Games</SummaryLabel>
-                <SummaryValue>{games.length}</SummaryValue>
+                <SummaryValue>{scoped.length}</SummaryValue>
               </SummaryText>
             </SummaryItem>
             <SummaryItem>
@@ -1010,7 +1266,7 @@ function GameList({
                   {points}
                   <span style={{ opacity: 0.5, fontWeight: 500 }}>
                     {' '}
-                    / {games.length}
+                    / {scoped.length}
                   </span>
                 </SummaryValue>
               </SummaryText>
@@ -1038,44 +1294,99 @@ function GameList({
         }
       />
 
-      <Filters role="group" aria-label="Filter by result">
-        {filters.map(({ key, label, count }) => (
-          <FilterChip
-            key={key}
-            type="button"
-            $active={filter === key}
-            $color={key === 'all' ? undefined : RESULT_COLORS[key]}
-            aria-pressed={filter === key}
-            onClick={() => setFilter(key)}
-          >
-            {label} <ChipCount>{count}</ChipCount>
-          </FilterChip>
-        ))}
-      </Filters>
+      {isPhone && (
+        <PhoneFilters role="group" aria-label="Filters">
+          {FILTER_COLUMNS.map((kind) => (
+            <FilterMenu key={kind} kind={kind} chip {...filterProps} />
+          ))}
+        </PhoneFilters>
+      )}
+
+      {(anyFilter || missingMonths > 0) && (
+        <ListBar>
+          {anyFilter && (
+            <>
+              <ListCount>
+                {matching.length === games.length
+                  ? `All ${games.length} games`
+                  : `${matching.length} of ${games.length} games`}
+              </ListCount>
+              <ClearFilters
+                type="button"
+                onClick={() =>
+                  setFilters({
+                    result: undefined,
+                    opponent: undefined,
+                    opening: undefined,
+                    tc: undefined,
+                  })
+                }
+              >
+                <TbX size={14} aria-hidden />
+                <span>Clear filters</span>
+              </ClearFilters>
+            </>
+          )}
+          {missingMonths > 0 && (
+            <MissingNote>
+              {missingMonths === 1 ? 'One month' : `${missingMonths} months`} of{' '}
+              {year} couldn't load, so some games may be missing.
+            </MissingNote>
+          )}
+          {!year && dayYear && hasListFilter(filters) && (
+            <YearLink>
+              <Link
+                to="/games/$username"
+                params={{ username }}
+                search={{
+                  year: dayYear,
+                  month: undefined,
+                  day: undefined,
+                  ...filters,
+                  ...platformSearch(platform),
+                }}
+              >
+                All {dayYear} games like this →
+              </Link>
+            </YearLink>
+          )}
+        </ListBar>
+      )}
 
       <Panel>
+        {/* The column names are the filters (and the sorts). */}
         <TableHeader>
-          <span>Result</span>
-          <span>Players</span>
-          <span>Opening</span>
-          <span>Time</span>
-          <span>Moves</span>
-          <span>Ended</span>
+          <HeaderCell>
+            <FilterMenu kind="result" {...filterProps} />
+          </HeaderCell>
+          <HeaderCell>
+            <FilterMenu kind="opponent" {...filterProps} />
+          </HeaderCell>
+          <HeaderCell>
+            <FilterMenu kind="opening" {...filterProps} />
+          </HeaderCell>
+          <HeaderCell>
+            <FilterMenu kind="tc" {...filterProps} />
+          </HeaderCell>
+          {sortHeader('moves', 'Moves')}
+          {sortHeader('date', year && !grouped ? 'Played' : 'Ended')}
           <span />
         </TableHeader>
         <GamesList>
           {shown.length === 0 && (
-            <EmptyFilter>
-              No {filter === 'loss' ? 'losses' : `${filter}s`} on this day.
-            </EmptyFilter>
+            <EmptyFilter>No games match these filters.</EmptyFilter>
           )}
-          {shown.map((game) => {
+          {shown.map((game, index) => {
             const result = game.resultForPlayer as Result
             const isWhite = game.whitePlayer.toLowerCase() === lowerUsername
             const opponent = isWhite ? game.blackPlayer : game.whitePlayer
             const reason = shortTermination(game.Termination)
             const timeControl = formatTimeControl(game.TimeControl)
-            const endedAt = game.date_time.split(' ')[1]?.slice(0, 5) ?? ''
+            // In day groups (and a day's list) the date is in the heading.
+            const endedAt =
+              year && !grouped
+                ? dayjs.unix(game.endTime).format('MMM D')
+                : (game.date_time.split(' ')[1]?.slice(0, 5) ?? '')
 
             const { gap, showGap, isUpset } = ratingGap(
               isWhite ? game.WhiteElo : game.BlackElo,
@@ -1084,96 +1395,132 @@ function GameList({
             )
             // Older links hold games saved before this was worked out.
             const change = game.ratingChange ?? null
+            const variation = openingVariation(game)
+
+            const newDay =
+              grouped && shown[index - 1]?.gameEndDate !== game.gameEndDate
+            const totals = newDay ? days.get(game.gameEndDate) : undefined
 
             return (
-              <GameRow
-                key={game.url}
-                href={game.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                $result={result}
-                // A click replays the game here; the link is still there
-                // for opening it on the site in a new tab.
-                onClick={(event) => {
-                  if (opensViewer(event)) openGame(game)
-                }}
-                aria-label={`${RESULT_LABELS[result]} against ${opponent}, ${reason.toLowerCase()}, ${game.moveCount} moves${isUpset ? ', an upset' : ''}. Replay the game.`}
-              >
-                <RowResultPill $result={result}>
-                  <span>
-                    <ResultIcon result={result} />
-                    {RESULT_LABELS[result]}
-                  </span>
-                  <small title={game.Result}>{reason}</small>
-                </RowResultPill>
+              <Fragment key={game.url}>
+                {totals && (
+                  <DayHeading>
+                    <DayName>
+                      {parseDayKey(game.gameEndDate).toLocaleDateString(
+                        'en-US',
+                        { weekday: 'short', month: 'short', day: 'numeric' },
+                      )}
+                    </DayName>
+                    <DayTally>
+                      <span>
+                        {totals.games} {totals.games === 1 ? 'game' : 'games'}
+                      </span>
+                      <span>
+                        {(['win', 'loss', 'draw'] as const)
+                          .filter((key) => totals[key] > 0)
+                          .map((key) => (
+                            <b
+                              key={key}
+                              style={{
+                                color: RESULT_COLORS[key],
+                                marginLeft: '0.4rem',
+                              }}
+                            >
+                              {totals[key]}
+                              {key === 'win' ? 'W' : key === 'loss' ? 'L' : 'D'}
+                            </b>
+                          ))}
+                      </span>
+                      {totals.change !== null && (
+                        <RatingChangeBadge change={totals.change} />
+                      )}
+                    </DayTally>
+                  </DayHeading>
+                )}
+                <GameRow
+                  href={game.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  $result={result}
+                  // A click replays the game here; the link is still there
+                  // for opening it on the site in a new tab.
+                  onClick={(event) => {
+                    if (opensViewer(event)) openGame(game)
+                  }}
+                  aria-label={`${RESULT_LABELS[result]} against ${opponent}, ${reason.toLowerCase()}, ${game.moveCount} moves${isUpset ? ', an upset' : ''}. Replay the game.`}
+                >
+                  <RowResultPill $result={result}>
+                    <span>
+                      <ResultIcon result={result} />
+                      {RESULT_LABELS[result]}
+                    </span>
+                    <small title={game.Result}>{reason}</small>
+                  </RowResultPill>
 
-                <OpponentCell>
-                  {/* Same order on every row: opponent (bold) first, then
-                      the viewed player (muted). The dot shows who had
-                      White; the result colour doesn't depend on it. */}
-                  {(
-                    [
-                      {
-                        isPlayer: false,
-                        side: isWhite ? 'black' : 'white',
-                        name: opponent,
-                        rating: isWhite ? game.BlackElo : game.WhiteElo,
-                      },
-                      {
-                        isPlayer: true,
-                        side: isWhite ? 'white' : 'black',
-                        name: isWhite ? game.whitePlayer : game.blackPlayer,
-                        rating: isWhite ? game.WhiteElo : game.BlackElo,
-                      },
-                    ] as const
-                  ).map(({ isPlayer, side, name, rating }) => (
-                    <PlayerLine key={side} $isPlayer={isPlayer}>
-                      <SideDot
-                        $side={side}
-                        title={side === 'white' ? 'White' : 'Black'}
-                      />
-                      <Ellipsis>{name}</Ellipsis>
-                      <Rating>{rating}</Rating>
-                      {isPlayer && change !== null && (
-                        <RatingChangeBadge change={change} />
-                      )}
-                      {!isPlayer && showGap && <RatingGapBadge gap={gap} />}
-                      {!isPlayer && isUpset && (
-                        <UpsetTag $result={result}>Upset</UpsetTag>
-                      )}
+                  <OpponentCell>
+                    {/* The opponent, then the player's own rating and how it
+                        moved; the square shows which colour they had. */}
+                    <PlayerLine $isPlayer={false}>
+                      <Ellipsis>{opponent}</Ellipsis>
+                      <Rating>{isWhite ? game.BlackElo : game.WhiteElo}</Rating>
+                      {showGap && <RatingGapBadge gap={gap} />}
+                      {isUpset && <UpsetTag $result={result}>Upset</UpsetTag>}
                     </PlayerLine>
-                  ))}
-                </OpponentCell>
+                    <PlayerLine $isPlayer>
+                      <SideDot
+                        data-colour
+                        $side={isWhite ? 'white' : 'black'}
+                        title={isWhite ? 'You had White' : 'You had Black'}
+                      />
+                      <span>You</span>
+                      <Rating>{isWhite ? game.WhiteElo : game.BlackElo}</Rating>
+                      {change !== null && <RatingChangeBadge change={change} />}
+                    </PlayerLine>
+                  </OpponentCell>
 
-                <DesktopCell>
-                  <Ellipsis title={game.opening ?? undefined}>
-                    {game.opening ?? '—'}
-                  </Ellipsis>
-                  {game.eco && <Secondary>{game.eco}</Secondary>}
-                </DesktopCell>
+                  <DesktopCell>
+                    <Ellipsis title={game.opening ?? undefined}>
+                      {game.openingFamily ?? game.opening ?? '—'}
+                    </Ellipsis>
+                    {(variation || game.eco) && (
+                      <Secondary title={game.eco ?? undefined}>
+                        <Ellipsis>{variation || game.eco}</Ellipsis>
+                      </Secondary>
+                    )}
+                  </DesktopCell>
 
-                <Numeric>
-                  <span>{timeControl}</span>
-                  <Secondary style={{ textTransform: 'capitalize' }}>
-                    {game.time_class}
-                  </Secondary>
-                </Numeric>
-                <Numeric>{game.moveCount}</Numeric>
-                <Numeric>{endedAt}</Numeric>
+                  <Numeric>
+                    <span>{timeControl}</span>
+                    <Secondary style={{ textTransform: 'capitalize' }}>
+                      {game.time_class}
+                    </Secondary>
+                  </Numeric>
+                  <Numeric>{game.moveCount}</Numeric>
+                  <Numeric>{endedAt}</Numeric>
 
-                <MobileMeta>
-                  <span>
-                    {endedAt} · {timeControl} · {game.moveCount}
-                    {'\u00a0'}moves
-                  </span>
-                  {game.opening && <Ellipsis>{game.opening}</Ellipsis>}
-                </MobileMeta>
+                  <MobileMeta>
+                    <span>
+                      {endedAt} · {timeControl} · {game.moveCount}
+                      {' '}moves
+                    </span>
+                    {game.opening && <Ellipsis>{game.opening}</Ellipsis>}
+                  </MobileMeta>
 
-                <OpenIcon size={15} aria-hidden />
-              </GameRow>
+                  <OpenIcon size={15} aria-hidden />
+                </GameRow>
+              </Fragment>
             )
           })}
         </GamesList>
+        {sorted.length > shown.length && (
+          <ShowMore
+            type="button"
+            onClick={() => setVisible((count) => count + PAGE_SIZE)}
+          >
+            Show {Math.min(PAGE_SIZE, sorted.length - shown.length)} more
+            <span> · {sorted.length - shown.length} left</span>
+          </ShowMore>
+        )}
       </Panel>
 
       <GameViewerModal
