@@ -876,7 +876,12 @@ function Profile() {
             </Link>
           </SeeAll>
         </SectionHeader>
-        <RecentGames username={username} platform={platform} />
+        <RecentGames
+          // A new player starts with no filters.
+          key={`${platform}:${username}`}
+          username={username}
+          platform={platform}
+        />
       </RecentGamesPanel>
     </PageWrapper>
   )

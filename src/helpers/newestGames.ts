@@ -11,6 +11,17 @@ import type {
 import type { RawGame } from '../services/apiPlayer'
 import type { Platform } from './platform'
 
+// How many of the newest games the profile's filters search.
+export const RECENT_POOL = 100
+
+// How many to ask for first. Chess.com sends whole months whatever the
+// count, so all of them; Lichess sends games one by one, so just enough
+// to fill the profile's table, with a couple spare in case one can't be
+// parsed. The share card asks for the same, to share the cached request.
+export function firstFetch(platform: Platform) {
+  return platform === 'lichess' ? 10 : RECENT_POOL
+}
+
 // The newest `count` of a handful of raw games (as fetchLatestGames returns
 // them, oldest first), transformed, newest first. Small lists only: this
 // runs inline rather than through useProgressiveTransform's chunked loop.

@@ -7,10 +7,12 @@ function useLatestGames(
   username: string,
   count: number,
   platform: Platform = DEFAULT_PLATFORM,
+  enabled = true,
 ) {
   const { data, isPending, error } = useQuery({
     queryKey: ['latestGames', platform, username, count],
     queryFn: () => fetchLatestGames(platform, username, count),
+    enabled,
     staleTime: 2 * 60 * 1000,
   })
 

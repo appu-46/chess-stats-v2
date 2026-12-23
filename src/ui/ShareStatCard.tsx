@@ -17,7 +17,7 @@ import {
 } from 'react-icons/si'
 import useLatestGames from '../hooks/useLatestGames'
 import { getTimeControls } from '../helpers/timeControls'
-import { newestGames } from '../helpers/newestGames'
+import { firstFetch, newestGames } from '../helpers/newestGames'
 import { PLATFORM_LABELS, platformSearch } from '../helpers/platform'
 import { SHARE_TARGET_LABELS, shareLink } from '../helpers/shareLinks'
 import {
@@ -26,7 +26,6 @@ import {
   drawStatCard,
   loadImage,
 } from '../helpers/drawStatCard'
-import { RECENT_GAMES_FETCHED } from './RecentGames'
 import { Pulse } from './DashboardSkeleton'
 import { brandModalStyles } from './modalStyles'
 import type { PlayerProfile, PlayerStats } from '../helpers/normalizePlayer'
@@ -237,7 +236,7 @@ function StatCardModal({
 }) {
   const { games, isPending: gamesPending } = useLatestGames(
     username,
-    RECENT_GAMES_FETCHED,
+    firstFetch(profile.platform),
     profile.platform,
   )
   const [image, setImage] = useState<{ blob: Blob; url: string } | null>(null)

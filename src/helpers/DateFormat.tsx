@@ -35,3 +35,21 @@ export function formatLastActive(seconds: number) {
   if (days < 30) return `${days} ${days === 1 ? 'day' : 'days'} ago`
   return formatDay(seconds)
 }
+
+// The same, short enough for a table column: "Just now", "12m ago",
+// "5h ago", "6d ago", then "Nov 14" (with the year only if it isn't this
+// one: "Dec 2025").
+export function formatAgoShort(seconds: number) {
+  const elapsed = Math.max(0, Date.now() / 1000 - seconds)
+  const minutes = Math.floor(elapsed / 60)
+  const hours = Math.floor(elapsed / 3600)
+  const days = Math.floor(elapsed / 86400)
+  if (minutes < 1) return 'Just now'
+  if (minutes < 60) return `${minutes}m ago`
+  if (hours < 24) return `${hours}h ago`
+  if (days < 30) return `${days}d ago`
+  const date = new Date(seconds * 1000)
+  return date.getFullYear() === new Date().getFullYear()
+    ? date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    : date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
+}

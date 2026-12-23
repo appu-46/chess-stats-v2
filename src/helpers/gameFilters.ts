@@ -51,7 +51,13 @@ function valueOf(game: FilterGame, kind: FilterKind, username: string) {
   }
 }
 
-const KINDS: Array<FilterKind> = ['result', 'opponent', 'opening', 'tc']
+// In the order of the table's columns.
+export const FILTER_KINDS: Array<FilterKind> = [
+  'result',
+  'opponent',
+  'opening',
+  'tc',
+]
 
 // Whether the game passes every set filter, leaving out `skip`: a menu's
 // options are counted against the other filters, so picking from it never
@@ -62,7 +68,7 @@ export function matchesFilters(
   username: string,
   skip?: FilterKind,
 ) {
-  return KINDS.every((kind) => {
+  return FILTER_KINDS.every((kind) => {
     const wanted = filters[kind]
     if (!wanted || kind === skip) return true
     const value = valueOf(game, kind, username)
@@ -102,7 +108,7 @@ export function hasListFilter(filters: GameFilters) {
 // The filters out of a search object, dropping anything unset.
 export function pickFilters(search: GameFilters): GameFilters {
   const picked: GameFilters = {}
-  for (const kind of KINDS) {
+  for (const kind of FILTER_KINDS) {
     const value = search[kind]
     if (value) (picked as Record<string, string>)[kind] = value
   }

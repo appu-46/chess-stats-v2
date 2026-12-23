@@ -15,7 +15,7 @@ import { FaChartPie, FaGamepad } from 'react-icons/fa'
 import { MdGames } from 'react-icons/md'
 import { SiTarget } from 'react-icons/si'
 import { FiArrowLeft } from 'react-icons/fi'
-import { TbArrowDown, TbArrowUp, TbPlayerPlay, TbX } from 'react-icons/tb'
+import { TbArrowDown, TbArrowUp, TbX } from 'react-icons/tb'
 import { useMediaQuery } from '@mantine/hooks'
 import { Modal } from '@mantine/core'
 import useProfile from '../hooks/useProfile'
@@ -28,55 +28,38 @@ import ActivityCalendar from '../ui/ActivityCalendar'
 import { monthsToLoad } from '../helpers/activityCalendar'
 import { useProgressiveTransform } from '../hooks/useProgressiveTransform'
 import Spinner from '../ui/Spinner'
-import { headerControlStyles, listHeaderStyles } from '../ui/listHeaderStyles'
+import { headerControlStyles } from '../ui/listHeaderStyles'
 import { parseDayKey } from '../helpers/DateFormat'
 import PageHeader from '../ui/PageHeader'
-import {
-  RESULT_COLORS,
-  RESULT_LABELS,
-  RatingChangeBadge,
-  RatingGapBadge,
-  ResultIcon,
-  ResultPill,
-  SideDot,
-  UpsetTag,
-  ratingGap,
-} from '../ui/GameResult'
-import { formatTimeControl, shortTermination } from '../helpers/gameFormat'
+import { RESULT_COLORS, RatingChangeBadge } from '../ui/GameResult'
 import PageError from '../ui/PageError'
 import { gameId } from '../helpers/gameLink'
-import GameViewerModal, { opensViewer } from '../ui/GameViewerModal'
+import GameViewerModal from '../ui/GameViewerModal'
 import FilterMenu, { filterLabel } from '../ui/FilterMenu'
+import GameTableRow, {
+  ClearFilters,
+  EmptyFilter,
+  GameTableHeader,
+  HeaderCell,
+  ListBar,
+  ListCount,
+  PhoneFilters,
+  ShowMore,
+} from '../ui/GameTable'
 import useYearActivity from '../hooks/useYearActivity'
 import {
+  FILTER_KINDS,
   LIST_FILTERS,
   hasListFilter,
   matchesFilters,
   pickFilters,
 } from '../helpers/gameFilters'
-import type { FilterKind, GameFilters } from '../helpers/gameFilters'
+import type { GameFilters } from '../helpers/gameFilters'
 import type { Result } from '../ui/GameResult'
 import type { PlayerProfile } from '../helpers/normalizePlayer'
 import type { TransformedGame } from '../helpers/transformGame'
 
 // ─── Game list styled components ──────────────────────────────────────────────
-
-// The result with how the game ended under it ("Win" over "Resignation").
-const RowResultPill = styled(ResultPill)`
-  justify-self: stretch;
-
-  small {
-    max-width: 100%;
-    text-align: center;
-    line-height: 1.2;
-    overflow-wrap: anywhere;
-  }
-
-  @media (max-width: 768px) {
-    grid-area: result;
-    padding: 0.25rem 0.3rem;
-  }
-`
 
 const PageContainer = styled.div`
   display: flex;
@@ -211,45 +194,6 @@ const SummaryPick = styled.button<{ $color?: string; $dim: boolean }>`
   }
 `
 
-// Above the table once filters are set: how many games they leave, a way
-// to clear them, and (from a day) the same filters across the year.
-const ListBar = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.25rem 1rem;
-  min-height: 2rem;
-  font-size: 0.88rem;
-`
-
-const ListCount = styled.span`
-  opacity: 0.75;
-  font-variant-numeric: tabular-nums;
-`
-
-const ClearFilters = styled.button`
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  min-height: 2rem;
-  padding: 0 0.4rem;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-
-  &&& span {
-    color: inherit;
-  }
-
-  &:hover {
-    background: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.06));
-  }
-`
-
 const YearLink = styled.span`
   margin-left: auto;
   font-weight: 600;
@@ -262,19 +206,6 @@ const YearLink = styled.span`
   a:hover {
     text-decoration: underline;
   }
-`
-
-// Phones have no header row: the same filters sit above the cards.
-const PhoneFilters = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-`
-
-const HeaderCell = styled.span`
-  display: flex;
-  align-items: center;
-  min-width: 0;
 `
 
 const SortButton = styled.button<{ $active: boolean }>`
@@ -335,58 +266,9 @@ const MissingNote = styled.p`
   opacity: 0.75;
 `
 
-const ShowMore = styled.button`
-  display: block;
-  width: 100%;
-  margin-top: 0.5rem;
-  min-height: 2.75rem;
-  border-radius: 10px;
-  border: 1px dashed var(--brand-border);
-  background: transparent;
-  color: inherit;
-  font-size: 0.9rem;
-  font-weight: 600;
-  cursor: pointer;
-
-  &&& span {
-    color: inherit;
-    opacity: 0.65;
-    font-weight: 500;
-  }
-
-  &:hover {
-    background: light-dark(rgba(52, 163, 126, 0.06), rgba(110, 231, 183, 0.06));
-  }
-`
-
 // No backdrop: the header bar and the tinted rows sit straight on the
 // page.
 const Panel = styled.div``
-
-const COLUMNS =
-  '7rem minmax(0, 1.4fr) minmax(0, 1.6fr) 5.5rem 5rem 5.5rem 1.5rem'
-// Mid widths: narrower numeric columns so names and openings keep room.
-const COLUMNS_MID =
-  '6.5rem minmax(0, 1.5fr) minmax(0, 1.3fr) 4.75rem 4.75rem 5rem 1rem'
-
-const TableHeader = styled.div`
-  display: grid;
-  grid-template-columns: ${COLUMNS};
-  gap: 1rem;
-  padding: 0.7rem 1rem;
-  ${listHeaderStyles}
-  /* Bigger than other lists' headers: these are the filters and sorts. */
-  font-size: 0.8rem;
-
-  @media (max-width: 1100px) {
-    grid-template-columns: ${COLUMNS_MID};
-    gap: 0.75rem;
-  }
-
-  @media (max-width: 768px) {
-    display: none;
-  }
-`
 
 const GamesList = styled.div`
   display: flex;
@@ -401,149 +283,6 @@ const GamesList = styled.div`
     max-height: none;
     overflow: visible;
   }
-`
-
-const GameRow = styled.a<{ $result: Result }>`
-  display: grid;
-  grid-template-columns: ${COLUMNS};
-  align-items: center;
-  gap: 1rem;
-  padding: 0.7rem 1rem;
-  color: inherit;
-  text-decoration: none;
-  /* Flat rows: a hairline between them and the result colour as a bar on
-     the left edge; a wash of that colour on hover. */
-  border-bottom: 1px solid
-    light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.07));
-  box-shadow: inset 3px 0 0 ${({ $result }) => RESULT_COLORS[$result]};
-
-  &:hover,
-  &:focus-visible {
-    background: color-mix(
-      in srgb,
-      ${({ $result }) => RESULT_COLORS[$result]} 9%,
-      transparent
-    );
-  }
-
-  @media (max-width: 1100px) {
-    grid-template-columns: ${COLUMNS_MID};
-    gap: 0.75rem;
-  }
-
-  @media (max-width: 768px) {
-    grid-template-columns: 5.5rem minmax(0, 1fr) 1.25rem;
-    grid-template-areas:
-      'result opponent open'
-      'result meta open';
-    gap: 0.25rem 0.75rem;
-    padding: 0.7rem 0.8rem;
-  }
-`
-
-const Cell = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
-`
-
-const OpponentCell = styled(Cell)`
-  @media (max-width: 768px) {
-    grid-area: opponent;
-  }
-`
-
-const Ellipsis = styled.span`
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-`
-
-const Secondary = styled.span`
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  min-width: 0;
-  font-size: 0.78rem;
-  opacity: 0.72;
-`
-
-const Rating = styled.span`
-  flex-shrink: 0;
-  font-size: 0.85rem;
-  font-weight: 500;
-  opacity: 0.72;
-  font-variant-numeric: tabular-nums;
-`
-
-// The opponent's line is the bold one; the viewed player's is muted.
-const PlayerLine = styled.span<{ $isPlayer: boolean }>`
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-width: 0;
-  font-size: ${({ $isPlayer }) => ($isPlayer ? '0.85rem' : '0.95rem')};
-  font-weight: ${({ $isPlayer }) => ($isPlayer ? 400 : 600)};
-
-  & > :not([data-colour]) {
-    opacity: ${({ $isPlayer }) => ($isPlayer ? 0.72 : 1)};
-  }
-`
-
-const DesktopCell = styled(Cell)`
-  @media (max-width: 768px) {
-    display: none;
-  }
-`
-
-const Numeric = styled(DesktopCell)`
-  font-variant-numeric: tabular-nums;
-`
-
-// Phones fold time, time control and moves into one line, with the
-// opening on a line of its own under it.
-const MobileMeta = styled(Secondary)`
-  display: none;
-
-  @media (max-width: 768px) {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.1rem;
-    grid-area: meta;
-  }
-`
-
-const OpenIcon = styled(TbPlayerPlay)`
-  opacity: 0.35;
-  justify-self: end;
-
-  /* && outranks the global "* { transition: ... !important }" theme rule,
-     which would otherwise drop the transform transition. */
-  && {
-    transition:
-      transform 0.2s ease,
-      opacity 0.2s ease !important;
-  }
-
-  /* Nudge toward where the arrow points: this opens the game off-site. */
-  ${GameRow}:hover &,
-  ${GameRow}:focus-visible & {
-    opacity: 0.9;
-    transform: translate(2px, -2px);
-  }
-
-  @media (max-width: 768px) {
-    grid-area: open;
-  }
-`
-
-const EmptyFilter = styled.p`
-  margin: 0;
-  padding: 2rem 1rem;
-  text-align: center;
-  opacity: 0.6;
 `
 
 // ─── YearView styled components ─────────────────────────────────────────────
@@ -1058,22 +797,6 @@ const RESULT_PLURALS: Record<Result, string> = {
   draw: 'draws',
 }
 
-const FILTER_COLUMNS: Array<FilterKind> = [
-  'result',
-  'opponent',
-  'opening',
-  'tc',
-]
-
-// The part of the opening's name after its family ("Alapin Variation" of
-// "Sicilian Defense Alapin Variation"), shown under the family.
-function openingVariation(game: StandardGame) {
-  const { opening, openingFamily } = game
-  if (!opening || !openingFamily || !opening.startsWith(openingFamily))
-    return ''
-  return opening.slice(openingFamily.length).replace(/^[\s:,-]+/, '')
-}
-
 function GameList({
   games,
   username,
@@ -1353,7 +1076,7 @@ function GameList({
 
       {isPhone && (
         <PhoneFilters role="group" aria-label="Filters">
-          {FILTER_COLUMNS.map((kind) => (
+          {FILTER_KINDS.map((kind) => (
             <FilterMenu key={kind} kind={kind} chip {...filterProps} />
           ))}
         </PhoneFilters>
@@ -1412,7 +1135,7 @@ function GameList({
 
       <Panel>
         {/* The column names are the filters (and the sorts). */}
-        <TableHeader>
+        <GameTableHeader>
           <HeaderCell>
             <FilterMenu kind="result" {...filterProps} />
           </HeaderCell>
@@ -1428,31 +1151,17 @@ function GameList({
           {sortHeader('moves', 'Moves')}
           {sortHeader('date', year && !grouped ? 'Played' : 'Ended')}
           <span />
-        </TableHeader>
+        </GameTableHeader>
         <GamesList>
           {shown.length === 0 && (
             <EmptyFilter>No games match these filters.</EmptyFilter>
           )}
           {shown.map((game, index) => {
-            const result = game.resultForPlayer as Result
-            const isWhite = game.whitePlayer.toLowerCase() === lowerUsername
-            const opponent = isWhite ? game.blackPlayer : game.whitePlayer
-            const reason = shortTermination(game.Termination)
-            const timeControl = formatTimeControl(game.TimeControl)
             // In day groups (and a day's list) the date is in the heading.
             const endedAt =
               year && !grouped
                 ? dayjs.unix(game.endTime).format('MMM D')
                 : (game.date_time.split(' ')[1]?.slice(0, 5) ?? '')
-
-            const { gap, showGap, isUpset } = ratingGap(
-              isWhite ? game.WhiteElo : game.BlackElo,
-              isWhite ? game.BlackElo : game.WhiteElo,
-              result,
-            )
-            // Older links hold games saved before this was worked out.
-            const change = game.ratingChange ?? null
-            const variation = openingVariation(game)
 
             const newDay =
               grouped && shown[index - 1]?.gameEndDate !== game.gameEndDate
@@ -1494,77 +1203,12 @@ function GameList({
                     </DayTally>
                   </DayHeading>
                 )}
-                <GameRow
-                  href={game.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  $result={result}
-                  // A click replays the game here; the link is still there
-                  // for opening it on the site in a new tab.
-                  onClick={(event) => {
-                    if (opensViewer(event)) openGame(game)
-                  }}
-                  aria-label={`${RESULT_LABELS[result]} against ${opponent}, ${reason.toLowerCase()}, ${game.moveCount} moves${isUpset ? ', an upset' : ''}. Replay the game.`}
-                >
-                  <RowResultPill $result={result}>
-                    <span>
-                      <ResultIcon result={result} />
-                      {RESULT_LABELS[result]}
-                    </span>
-                    <small title={game.Result}>{reason}</small>
-                  </RowResultPill>
-
-                  <OpponentCell>
-                    {/* The opponent, then the player's own rating and how it
-                        moved; the square shows which colour they had. */}
-                    <PlayerLine $isPlayer={false}>
-                      <Ellipsis>{opponent}</Ellipsis>
-                      <Rating>{isWhite ? game.BlackElo : game.WhiteElo}</Rating>
-                      {showGap && <RatingGapBadge gap={gap} />}
-                      {isUpset && <UpsetTag $result={result}>Upset</UpsetTag>}
-                    </PlayerLine>
-                    <PlayerLine $isPlayer>
-                      <SideDot
-                        data-colour
-                        $side={isWhite ? 'white' : 'black'}
-                        title={isWhite ? 'You had White' : 'You had Black'}
-                      />
-                      <span>You</span>
-                      <Rating>{isWhite ? game.WhiteElo : game.BlackElo}</Rating>
-                      {change !== null && <RatingChangeBadge change={change} />}
-                    </PlayerLine>
-                  </OpponentCell>
-
-                  <DesktopCell>
-                    <Ellipsis title={game.opening ?? undefined}>
-                      {game.openingFamily ?? game.opening ?? '—'}
-                    </Ellipsis>
-                    {(variation || game.eco) && (
-                      <Secondary title={game.eco ?? undefined}>
-                        <Ellipsis>{variation || game.eco}</Ellipsis>
-                      </Secondary>
-                    )}
-                  </DesktopCell>
-
-                  <Numeric>
-                    <span>{timeControl}</span>
-                    <Secondary style={{ textTransform: 'capitalize' }}>
-                      {game.time_class}
-                    </Secondary>
-                  </Numeric>
-                  <Numeric>{game.moveCount}</Numeric>
-                  <Numeric>{endedAt}</Numeric>
-
-                  <MobileMeta>
-                    <span>
-                      {endedAt} · {timeControl} · {game.moveCount}
-                      {' '}moves
-                    </span>
-                    {game.opening && <Ellipsis>{game.opening}</Ellipsis>}
-                  </MobileMeta>
-
-                  <OpenIcon size={15} aria-hidden />
-                </GameRow>
+                <GameTableRow
+                  game={game}
+                  lowerUsername={lowerUsername}
+                  ended={endedAt}
+                  onOpen={openGame}
+                />
               </Fragment>
             )
           })}
