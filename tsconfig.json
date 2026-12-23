@@ -6,6 +6,8 @@
     "prettier.config.js",
     "vite.config.js"
   ],
+  /* _to_delete is parked code whose imports no longer resolve. */
+  "exclude": ["node_modules", "dist", "_to_delete"],
 
   "compilerOptions": {
     "target": "ES2022",
