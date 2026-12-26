@@ -1,7 +1,7 @@
 // Analyse a game from anywhere: paste a PGN (or a Lichess game's link),
 // or open a .pgn file, even one holding many games. The game replays on
-// the board here, and "Analyse on Lichess" sends it to Lichess for a free
-// computer analysis (this app has no engine of its own).
+// the board here, where Stockfish can go over it in the browser, and
+// "Analyse on Lichess" sends it to Lichess for a deeper analysis.
 import styled from 'styled-components'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -590,8 +590,8 @@ function Analyse() {
           <>
             <Title>Analyse a game</Title>
             <Subtitle>
-              Paste a game from any site, or open a .pgn file, to replay it
-              here. Then send it to Lichess for a free computer analysis.
+              Paste a game from any site, or open a .pgn file, to replay it and
+              find the mistakes and best moves.
             </Subtitle>
           </>
         )}
@@ -710,8 +710,9 @@ function Analyse() {
             </LinkButton>
           )}
           <Hint>
-            Analysing on Lichess uploads the game there, where anyone with its
-            link can see it. Games from Lichess open as they are.
+            Analysing here keeps the game on your device. Analysing on Lichess
+            uploads it there, where anyone with its link can see it. Games from
+            Lichess open as they are.
           </Hint>
         </Panel>
       )}

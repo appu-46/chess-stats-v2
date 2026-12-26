@@ -13,6 +13,13 @@
   to = "/index.html"
   status = 200
 
+# The chess engine's files are in a folder named after their version, so a
+# browser never needs to ask for them again.
+[[headers]]
+  for = "/engine/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
 # `netlify-cli dev` (the local server with functions, on :8888) runs the
 # usual dev script and proxies to it. Without this it waits on Vite's
 # default port 5173, but the dev script serves on 3000.
