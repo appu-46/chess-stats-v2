@@ -3,21 +3,23 @@
 // mistakes, and the best line from the position on the board.
 import { useMemo } from 'react'
 import styled from 'styled-components'
+import { Tooltip } from '@mantine/core'
 import { TbCpu, TbPlayerStopFilled } from 'react-icons/tb'
 import {
   JUDGEMENTS,
-  formatEvaluation,
-  lineToSans,
-  numberLine,
+  nextMarked,
   reportGame,
   winPercent,
 } from '../helpers/engineAnalysis'
 import { SideDot } from './GameResult'
-import JudgementDots from './JudgementDots'
-import type { MouseEvent } from 'react'
+import JudgementIcon from './JudgementIcon'
+import PlayerTitle from './PlayerTitle'
+import PositionNote from './PositionNote'
+import type { ComponentProps, MouseEvent } from 'react'
 import type { Evaluation, Judgement, Side } from '../helpers/engineAnalysis'
 import type { AnalysisStatus } from '../hooks/useGameAnalysis'
 import type { Replay } from '../helpers/gameReplay'
+import type { Platform } from '../helpers/platform'
 
 const StartButton = styled.button`
   display: flex;
@@ -143,7 +145,13 @@ const Cards = styled.div`
   gap: 0.5rem;
 `
 
-const Card = styled.div`
+// A shade lighter for White, a shade darker for Black.
+const CARD_TINTS: Record<Side, string> = {
+  white: 'light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.085))',
+  black: 'light-dark(rgba(15, 53, 40, 0.09), rgba(0, 0, 0, 0.28))',
+}
+
+const Card = styled.div<{ $side: Side }>`
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
@@ -151,7 +159,7 @@ const Card = styled.div`
   padding: 0.55rem 0.7rem;
   border-radius: 10px;
   border: 1px solid var(--brand-ring-faint);
-  background: light-dark(rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.03));
+  background: ${({ $side }) => CARD_TINTS[$side]};
   font-variant-numeric: tabular-nums;
 `
 
@@ -186,36 +194,40 @@ const Accuracy = styled.div`
 const Counts = styled.div`
   display: flex;
   flex-wrap: wrap;
-  gap: 0.1rem 0.7rem;
-  font-size: 0.8rem;
+  gap: 0.1rem 0.2rem;
+  /* Lines the first icon up with the text above. */
+  margin-left: -0.4rem;
+  font-size: 0.85rem;
   font-weight: 600;
 `
 
-const Count = styled.span<{ $none: boolean }>`
+// Goes to the next of those moves on the board.
+const Count = styled.button<{ $color: string }>`
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  opacity: ${({ $none }) => ($none ? 0.4 : 1)};
-`
-
-const Verdict = styled.span<{ $judgement: Judgement }>`
-  font-weight: 700;
+  gap: 0.4rem;
+  min-height: 1.75rem;
+  padding: 0 0.4rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
 
   && {
-    color: ${({ $judgement }) => JUDGEMENTS[$judgement].color};
+    color: ${({ $color }) => $color};
   }
-`
 
-// Always two lines high, so stepping through the game doesn't make the
-// moves below jump.
-const Position = styled.div`
-  min-height: 2.7em;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-`
+  &[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: default;
+  }
 
-const Faint = styled.span`
-  opacity: 0.65;
+  &:not([aria-disabled='true']):hover,
+  &:focus-visible {
+    background: color-mix(in srgb, ${({ $color }) => $color} 18%, transparent);
+  }
 `
 
 const Problem = styled.span`
@@ -226,16 +238,27 @@ const Problem = styled.span`
 
 const KINDS: Array<Judgement> = ['inaccuracy', 'mistake', 'blunder']
 
+// "3 blunders: click for the next one"
+function countLabel(kind: Judgement, count: number) {
+  const { label, plural } = JUDGEMENTS[kind]
+  if (count === 0) return `No ${plural.toLowerCase()}`
+  if (count === 1) return `1 ${label.toLowerCase()}: click to see it`
+  return `${count} ${plural.toLowerCase()}: click for the next one`
+}
+
 function GameAnalysis({
   replay,
   evaluations,
   judgements,
   status,
   ply,
+  shown,
   players,
+  platform,
   onStart,
   onStop,
   onPick,
+  onPlay,
 }: {
   replay: Replay
   // The start position's, then one after each move, as far as it's got.
@@ -244,32 +267,23 @@ function GameAnalysis({
   judgements: Array<Judgement | null>
   status: AnalysisStatus
   ply: number
+  // The position on the board, which may be in a line of the visitor's.
+  shown: Omit<ComponentProps<typeof PositionNote>, 'onPlay'>
   players: Record<Side, string>
+  // Where the players' titles are looked up; null for a pasted game.
+  platform: Platform | null
   onStart: () => void
   onStop: () => void
   // Shows the position after this many moves.
   onPick: (ply: number) => void
+  // Plays moves ("e2e4") from the position on the board.
+  onPlay: (moves: Array<string>) => void
 }) {
   const total = replay.moves.length
   const report = useMemo(
     () => (status === 'done' ? reportGame(replay.moves, evaluations) : null),
     [status, replay, evaluations],
   )
-
-  const fen = ply > 0 ? replay.moves[ply - 1].fen : replay.startFen
-  const evaluation = evaluations.at(ply)
-  const bestLine = useMemo(
-    () =>
-      evaluation ? numberLine(fen, lineToSans(fen, evaluation.line, 6)) : '',
-    [evaluation, fen],
-  )
-  // For a move that was marked: what should have been played instead.
-  const judgement = ply > 0 ? (judgements.at(ply - 1) ?? null) : null
-  const better = useMemo(() => {
-    if (!judgement) return undefined
-    const before = ply > 1 ? replay.moves[ply - 2].fen : replay.startFen
-    return lineToSans(before, evaluations[ply - 1].line, 1).at(0)
-  }, [judgement, evaluations, ply, replay])
 
   if (status === 'idle' || status === 'error') {
     return (
@@ -387,9 +401,10 @@ function GameAnalysis({
           {(['white', 'black'] as const).map((side) => {
             const { accuracy, counts } = report[side]
             return (
-              <Card key={side}>
+              <Card key={side} $side={side}>
                 <Player>
                   <SideDot $side={side} />
+                  <PlayerTitle name={players[side]} platform={platform} />
                   <span>{players[side]}</span>
                 </Player>
                 <Accuracy>
@@ -398,14 +413,36 @@ function GameAnalysis({
                 </Accuracy>
                 <Counts>
                   {KINDS.map((kind) => (
-                    <Count
+                    <Tooltip
                       key={kind}
-                      $none={counts[kind] === 0}
-                      title={JUDGEMENTS[kind].plural}
+                      label={countLabel(kind, counts[kind])}
+                      // Above the popup and the full screen view.
+                      zIndex={400}
+                      withArrow
+                      openDelay={150}
+                      events={{ hover: true, focus: true, touch: false }}
                     >
-                      <JudgementDots judgement={kind} />
-                      {counts[kind]}
-                    </Count>
+                      <Count
+                        type="button"
+                        $color={JUDGEMENTS[kind].color}
+                        // Not `disabled`, which would keep the tooltip away.
+                        aria-disabled={counts[kind] === 0}
+                        aria-label={countLabel(kind, counts[kind])}
+                        onClick={() => {
+                          const next = nextMarked(
+                            replay.moves,
+                            judgements,
+                            side,
+                            kind,
+                            ply,
+                          )
+                          if (next !== null) onPick(next)
+                        }}
+                      >
+                        <JudgementIcon judgement={kind} />
+                        {counts[kind]}
+                      </Count>
+                    </Tooltip>
                   ))}
                 </Counts>
               </Card>
@@ -414,28 +451,7 @@ function GameAnalysis({
         </Cards>
       )}
 
-      <Position>
-        {judgement && (
-          <div>
-            <Verdict $judgement={judgement}>
-              {JUDGEMENTS[judgement].label}.
-            </Verdict>
-            {better && (
-              <>
-                {' '}
-                Best was <strong>{better}</strong>.
-              </>
-            )}
-          </div>
-        )}
-        {!evaluation && <Faint>This position is still to come.</Faint>}
-        {evaluation && (
-          <div>
-            <strong>{formatEvaluation(evaluation)}</strong>{' '}
-            <Faint>{bestLine}</Faint>
-          </div>
-        )}
-      </Position>
+      <PositionNote {...shown} onPlay={onPlay} />
     </Wrapper>
   )
 }

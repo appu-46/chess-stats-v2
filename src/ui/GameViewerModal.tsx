@@ -6,6 +6,7 @@ import { useMediaQuery } from '@mantine/hooks'
 import { useRouter } from '@tanstack/react-router'
 import { gameSearch } from '../helpers/gameLink'
 import { brandModalStyles } from './modalStyles'
+import GameHeading from './GameHeading'
 import Spinner from './Spinner'
 import type { MouseEvent } from 'react'
 import type { TransformedGame } from '../helpers/transformGame'
@@ -55,17 +56,15 @@ function GameViewerModal({
     <Modal
       opened={!!game}
       onClose={onClose}
+      closeButtonProps={{ 'aria-label': 'Close' }}
       closeOnEscape={!full}
-      title={game ? `${game.whitePlayer} vs ${game.blackPlayer}` : ''}
-      size="54rem"
+      title={game && <GameHeading game={game} platform={platform} />}
+      size="66rem"
       radius="lg"
       centered
       fullScreen={isPhone}
       zIndex={300}
-      styles={{
-        ...brandModalStyles,
-        title: { fontWeight: 700 },
-      }}
+      styles={brandModalStyles}
     >
       {game && (
         <Suspense fallback={<Spinner />}>
@@ -78,6 +77,7 @@ function GameViewerModal({
             shareUrl={shareUrl}
             onClose={onClose}
             onFullChange={setFull}
+            titled
           />
         </Suspense>
       )}
