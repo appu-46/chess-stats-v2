@@ -14,6 +14,7 @@ A multi-platform chess statistics and analytics web app. Pull your game history 
 - [Architecture](#architecture)
 - [Authentication](#authentication)
 - [Data Fetching & Caching Strategy](#data-fetching--caching-strategy)
+- [Computer analysis](#computer-analysis)
 - [Database Schema](#database-schema)
 - [API Integrations](#api-integrations)
 - [Project Structure](#project-structure)
@@ -37,7 +38,7 @@ The project is built with platform-agnostic design: the schema, routing, and dat
 - **Rating over time**: every time control on one chart, bucketed daily/weekly/monthly by the span shown, with a table view.
 - **Opening trends**: most-played openings per color with W/D/L split, score, best/toughest opening, and whether each opening is being played more or less often lately.
 - **Smart time ranges**: 7D / 30D / 90D / 1Y / All, with shared caching to avoid redundant fetches.
-- **Analyse a game**: paste a PGN (or a Lichess game link) or open a `.pgn` file, even one holding many games, and replay it on the board. Every game, here or in the game viewer, has an **Analyse on Lichess** button that opens it on Lichess at the move on the board, for its free computer analysis (the app has no engine of its own).
+- **Analyse a game**: paste a PGN (or a Lichess game link) or open a `.pgn` file, even one holding many games, and replay it on the board. Every game, here or in the game viewer, can be analysed two ways. **Analyse here** runs Stockfish in the browser: an evaluation bar and graph, inaccuracies, mistakes and blunders marked on the moves, each player's accuracy, and the best move as an arrow. **Analyse on Lichess** opens the game on Lichess at the move on the board, for its deeper computer analysis.
 - **Favourites**: track players across platforms for quick access, backed by Supabase.
 - **Google Sign-In**: Supabase Auth (PKCE) with per-user Row Level Security.
 - **Light/dark theme support** throughout.
@@ -128,6 +129,16 @@ All remote data goes through **TanStack Query**, with a caching scheme tuned to 
 - **Every query key includes the platform**, so the same username on Chess.com and Lichess never shares a cache entry.
 - **Lichess exports are capped.** Lichess streams game exports at ~20 games/second for anonymous clients, so each export is capped to the most recent 1,000 games (`LICHESS_MAX_GAMES`) and the dashboard says so when the cap is hit.
 
+## Computer analysis
+
+**Analyse here** runs Stockfish 19 (the "lite" single-threaded WebAssembly build, under 2 MB) in a web worker, so games never leave the device and there is no server cost. It is served from `public/engine/` and only downloaded when first used.
+
+- `services/engine.ts` starts the worker and evaluates one position at a time (depth 16, or 400 ms on slower devices).
+- `hooks/useGameAnalysis.ts` runs it over a whole game and remembers finished games until the page is reloaded.
+- `helpers/engineAnalysis.ts` turns the evaluations into mistakes and accuracy, using [Lichess's formulas](https://lichess.org/page/accuracy).
+
+Stockfish is licensed under the GPL v3; see `public/engine/README.md` for its source and how to update it.
+
 ## Database Schema
 
 Supabase is used for persistent app data (currently: favourites, and session-related metadata). The schema stores players from both platforms side by side:
@@ -196,7 +207,7 @@ The migration lives in `supabase/migrations/20261020000000_multi_platform_player
     ├── pages/               # Top-level route views
     │   ├── Games.tsx
     │   ├── DashBoard.tsx
-    │   ├── Analyse.tsx      # paste/open a PGN, replay it, send to Lichess
+    │   ├── Analyse.tsx      # paste/open a PGN, replay and analyse it
     │   ├── Favorites.tsx
     │   ├── Profile.tsx
     │   ├── Stats.tsx

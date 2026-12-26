@@ -43,9 +43,13 @@ import {
   soundFor,
   storeMuted,
 } from '../helpers/moveSounds'
+import { JUDGEMENTS, judgeMove } from '../helpers/engineAnalysis'
+import useGameAnalysis from '../hooks/useGameAnalysis'
 import { RESULT_COLORS, SideDot } from './GameResult'
 import PlayerHoverCard from './PlayerHoverCard'
 import AnalyseOnLichess from './AnalyseOnLichess'
+import EvaluationBar from './EvaluationBar'
+import GameAnalysis from './GameAnalysis'
 import type { ReactNode } from 'react'
 import type { EndReason, Replay } from '../helpers/gameReplay'
 import type { TransformedGame } from '../helpers/transformGame'
@@ -126,8 +130,16 @@ const Clock = styled.span<{ $active: boolean }>`
     $active ? 'inset 0 0 0 1.5px var(--brand-border)' : 'none'};
 `
 
+// The board, with the evaluation bar on its left once there is one.
+const BoardRow = styled.div`
+  display: flex;
+  gap: 0.4rem;
+`
+
 const BoardFrame = styled.div`
   position: relative;
+  flex: 1;
+  min-width: 0;
   border-radius: 8px;
   overflow: hidden;
   /* The king badges size their symbols by the board's width. */
@@ -277,6 +289,17 @@ const MoveTime = styled.span`
   font-variant-numeric: tabular-nums;
 `
 
+// "?!", "?" or "??" after a move the engine marked. On the current move it
+// keeps the button's own colour, which its background needs.
+const MoveMark = styled.span<{ $color: string | null }>`
+  margin-left: 0.15rem;
+  font-weight: 700;
+
+  && {
+    color: ${({ $color }) => $color ?? 'inherit'};
+  }
+`
+
 const MoveButton = styled.button<{ $active: boolean }>`
   width: 100%;
   padding: 0.3rem 0.5rem;
@@ -348,6 +371,9 @@ const Problem = styled.div`
   gap: 0.75rem;
   padding: 1rem 0;
 `
+
+// The engine's best move.
+const ARROW_COLOR = 'rgba(37, 99, 235, 0.75)'
 
 const LAST_MOVE_STYLE = { background: 'rgba(255, 213, 79, 0.45)' }
 
@@ -461,6 +487,20 @@ function GameViewer({
       return null
     }
   }, [game.moves])
+
+  const analysis = useGameAnalysis(replay, game.moves)
+  const { evaluations } = analysis
+  const judgements = useMemo(
+    () =>
+      evaluations
+        .slice(1)
+        .map((after, index) =>
+          replay
+            ? judgeMove(evaluations[index], after, replay.moves[index])
+            : null,
+        ),
+    [evaluations, replay],
+  )
 
   const playerIsBlack =
     game.blackPlayer.toLowerCase() === username.toLowerCase()
@@ -576,6 +616,9 @@ function GameViewer({
   // Whose move it is in the position shown.
   const toMove = current ? (current.color === 'w' ? 'black' : 'white') : 'white'
   const atEnd = ply >= total
+  const analysing = analysis.status === 'running' || analysis.status === 'done'
+  // Not while the game plays by itself, when it would only flicker.
+  const bestMove = playing ? undefined : evaluations.at(ply)?.line.at(0)
 
   function step(next: number) {
     setPlaying(false)
@@ -673,47 +716,64 @@ function GameViewer({
     <Layout $large={large}>
       <BoardColumn $large={large}>
         {playerBar(top)}
-        <BoardFrame>
-          <Chessboard
-            options={{
-              id: 'game-viewer',
-              position: current ? current.fen : replay.startFen,
-              boardOrientation: orientation,
-              allowDragging: false,
-              allowDrawingArrows: false,
-              animationDurationInMs: 180,
-              darkSquareStyle: { backgroundColor: '#5f9a7d' },
-              lightSquareStyle: { backgroundColor: '#e9f3ec' },
-              squareStyles: current
-                ? {
-                    [current.from]: LAST_MOVE_STYLE,
-                    [current.to]: LAST_MOVE_STYLE,
-                    // After the last move's highlight, so a king that just
-                    // moved still shows its result colour.
-                    ...Object.fromEntries(
-                      kingMarks.map((mark) => [
-                        mark.square,
-                        squareTint(mark.color),
-                      ]),
-                    ),
-                  }
-                : {},
-            }}
-          />
-          {kingMarks.map((mark) => (
-            <KingBadge
-              key={mark.side}
-              $column={mark.column}
-              $row={mark.row}
-              $color={mark.color}
-              title={mark.label}
-              role="img"
-              aria-label={`${mark.side === 'white' ? 'White' : 'Black'}: ${mark.label}`}
-            >
-              {mark.icon}
-            </KingBadge>
-          ))}
-        </BoardFrame>
+        <BoardRow>
+          {analysing && (
+            <EvaluationBar
+              evaluation={evaluations.at(ply)}
+              orientation={orientation}
+            />
+          )}
+          <BoardFrame>
+            <Chessboard
+              options={{
+                id: 'game-viewer',
+                position: current ? current.fen : replay.startFen,
+                boardOrientation: orientation,
+                allowDragging: false,
+                allowDrawingArrows: false,
+                arrows: bestMove
+                  ? [
+                      {
+                        startSquare: bestMove.slice(0, 2),
+                        endSquare: bestMove.slice(2, 4),
+                        color: ARROW_COLOR,
+                      },
+                    ]
+                  : [],
+                animationDurationInMs: 180,
+                darkSquareStyle: { backgroundColor: '#5f9a7d' },
+                lightSquareStyle: { backgroundColor: '#e9f3ec' },
+                squareStyles: current
+                  ? {
+                      [current.from]: LAST_MOVE_STYLE,
+                      [current.to]: LAST_MOVE_STYLE,
+                      // After the last move's highlight, so a king that just
+                      // moved still shows its result colour.
+                      ...Object.fromEntries(
+                        kingMarks.map((mark) => [
+                          mark.square,
+                          squareTint(mark.color),
+                        ]),
+                      ),
+                    }
+                  : {},
+              }}
+            />
+            {kingMarks.map((mark) => (
+              <KingBadge
+                key={mark.side}
+                $column={mark.column}
+                $row={mark.row}
+                $color={mark.color}
+                title={mark.label}
+                role="img"
+                aria-label={`${mark.side === 'white' ? 'White' : 'Black'}: ${mark.label}`}
+              >
+                {mark.icon}
+              </KingBadge>
+            ))}
+          </BoardFrame>
+        </BoardRow>
         {playerBar(orientation)}
 
         <Controls>
@@ -794,9 +854,22 @@ function GameViewer({
           {game.opening && <span>{game.opening}</span>}
         </Summary>
 
+        <GameAnalysis
+          replay={replay}
+          evaluations={evaluations}
+          judgements={judgements}
+          status={analysis.status}
+          ply={ply}
+          players={{ white: game.whitePlayer, black: game.blackPlayer }}
+          onStart={() => void analysis.start()}
+          onStop={analysis.stop}
+          onPick={step}
+        />
+
         <MoveList ref={moveList} aria-label="Moves">
           {replay.moves.map((move, index) => {
             const active = index + 1 === ply
+            const judgement = judgements.at(index)
             return (
               <li key={index} style={{ display: 'contents' }}>
                 {move.color === 'w' && (
@@ -817,6 +890,14 @@ function GameViewer({
                   onClick={() => step(index + 1)}
                 >
                   {move.san}
+                  {judgement && (
+                    <MoveMark
+                      $color={active ? null : JUDGEMENTS[judgement].color}
+                      title={JUDGEMENTS[judgement].label}
+                    >
+                      {JUDGEMENTS[judgement].symbol}
+                    </MoveMark>
+                  )}
                   {daily && move.clock && (
                     <MoveTime>{formatMoveTime(move.clock)}</MoveTime>
                   )}

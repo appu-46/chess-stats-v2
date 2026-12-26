@@ -1,6 +1,7 @@
 // The game viewer's "Analyse on Lichess" button: opens the game on Lichess
 // at the move on the board, where its free computer analysis is a click
-// away. See helpers/lichessAnalysis for how a game gets there.
+// away. It searches deeper than the engine here (GameAnalysis), so this is
+// the second opinion. See helpers/lichessAnalysis for how a game gets there.
 import { useState } from 'react'
 import styled from 'styled-components'
 import { SiLichess } from 'react-icons/si'
@@ -29,22 +30,22 @@ const Action = styled.a`
   width: 100%;
   min-height: 2.75rem;
   padding: 0.5rem 1rem;
-  border: none;
+  border: 1.5px solid var(--brand-border);
   border-radius: 10px;
   cursor: pointer;
   font: inherit;
   font-size: 0.95rem;
   font-weight: 700;
   text-decoration: none;
-  background: var(--brand-fill);
+  background: transparent;
 
   && {
-    color: var(--on-brand);
+    color: inherit;
   }
 
   &:hover,
   &:focus-visible {
-    background: var(--brand-fill-hover);
+    background: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.07));
   }
 
   &[aria-busy='true'] {

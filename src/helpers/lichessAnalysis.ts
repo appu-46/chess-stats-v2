@@ -1,5 +1,5 @@
-// Hands a game to Lichess for its free computer analysis. This app has no
-// engine, so the game goes to Lichess and opens there, at the move being
+// Hands a game to Lichess for its free computer analysis, which goes deeper
+// than the engine here (services/engine.ts). It opens there at the move being
 // looked at. Lichess games are opened directly. Any other game is imported
 // with Lichess's import API, which needs no account. Lichess then shows
 // the game with its analysis board and a button that requests the full
