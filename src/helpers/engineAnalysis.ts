@@ -25,25 +25,22 @@ export type Judgement = 'inaccuracy' | 'mistake' | 'blunder'
 
 export const JUDGEMENTS: Record<
   Judgement,
-  { label: string; plural: string; symbol: string; color: string }
+  { label: string; plural: string; color: string }
 > = {
   inaccuracy: {
     label: 'Inaccuracy',
     plural: 'Inaccuracies',
-    symbol: '?!',
-    color: 'light-dark(#a16207, #facc15)',
+    color: 'light-dark(#8a6500, #ecd06f)',
   },
   mistake: {
     label: 'Mistake',
     plural: 'Mistakes',
-    symbol: '?',
-    color: 'light-dark(#c2410c, #fb923c)',
+    color: 'light-dark(#bd4b10, #f59a5c)',
   },
   blunder: {
     label: 'Blunder',
     plural: 'Blunders',
-    symbol: '??',
-    color: 'light-dark(#dc2626, #f87171)',
+    color: 'light-dark(#c01f4a, #ff7d98)',
   },
 }
 
@@ -135,6 +132,25 @@ export function judgeMove(
   if (lost >= 10) return 'mistake'
   if (lost >= 5) return 'inaccuracy'
   return null
+}
+
+// The next of a side's moves marked this way, after `ply` moves of the game,
+// starting over from the first once past the last. Given as the number of
+// moves to show; null when there is none.
+export function nextMarked(
+  moves: Array<Pick<ReplayMove, 'color'>>,
+  judgements: Array<Judgement | null>,
+  side: Side,
+  kind: Judgement,
+  ply: number,
+): number | null {
+  const plies = judgements.flatMap((judgement, index) =>
+    judgement === kind &&
+    (moves[index].color === 'w' ? 'white' : 'black') === side
+      ? [index + 1]
+      : [],
+  )
+  return plies.find((entry) => entry > ply) ?? plies.at(0) ?? null
 }
 
 function moveAccuracy(lost: number): number {
@@ -230,17 +246,22 @@ export function lineToSans(
   return sans
 }
 
+// The number to write before each move of a line: "12. ", "" for Black's
+// reply, or "12… " when the line starts with Black.
+export function moveLabels(fen: string, count: number): Array<string> {
+  let number = Number(fen.split(' ')[5]) || 1
+  let white = sideToMove(fen) === 'white'
+  return Array.from({ length: count }, (_, index) => {
+    const label = white ? `${number}. ` : index === 0 ? `${number}… ` : ''
+    if (!white) number++
+    white = !white
+    return label
+  })
+}
+
 // A line with its move numbers: "12. Nf3 d5 13. e4", or "12… d5 13. e4"
 // when Black is to move.
 export function numberLine(fen: string, sans: Array<string>): string {
-  let number = Number(fen.split(' ')[5]) || 1
-  let white = sideToMove(fen) === 'white'
-  return sans
-    .map((san, index) => {
-      const label = white ? `${number}. ` : index === 0 ? `${number}… ` : ''
-      if (!white) number++
-      white = !white
-      return label + san
-    })
-    .join(' ')
+  const labels = moveLabels(fen, sans.length)
+  return sans.map((san, index) => labels[index] + san).join(' ')
 }

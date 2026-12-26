@@ -38,7 +38,7 @@ The project is built with platform-agnostic design: the schema, routing, and dat
 - **Rating over time**: every time control on one chart, bucketed daily/weekly/monthly by the span shown, with a table view.
 - **Opening trends**: most-played openings per color with W/D/L split, score, best/toughest opening, and whether each opening is being played more or less often lately.
 - **Smart time ranges**: 7D / 30D / 90D / 1Y / All, with shared caching to avoid redundant fetches.
-- **Analyse a game**: paste a PGN (or a Lichess game link) or open a `.pgn` file, even one holding many games, and replay it on the board. Every game, here or in the game viewer, can be analysed two ways. **Analyse here** runs Stockfish in the browser: an evaluation bar and graph, inaccuracies, mistakes and blunders marked on the moves, each player's accuracy, and the best move as an arrow. **Analyse on Lichess** opens the game on Lichess at the move on the board, for its deeper computer analysis.
+- **Analyse a game**: paste a PGN (or a Lichess game link) or open a `.pgn` file, even one holding many games, and replay it on the board. Every game, here or in the game viewer, can be analysed two ways. **Analyse here** runs Stockfish in the browser: a balance bar beside the board and a graph of who is better, inaccuracies, mistakes and blunders coloured in the move list and counted for each player, each player's accuracy, and the best move as an arrow. **Analyse on Lichess** opens the game on Lichess at the move on the board, for its deeper computer analysis. Move any piece, by dragging or clicking, to try a line of your own; once the game is being analysed, the engine judges those moves too, and its suggested line can be clicked through. The viewer also fills the screen (the button under the board, or F).
 - **Favourites**: track players across platforms for quick access, backed by Supabase.
 - **Google Sign-In**: Supabase Auth (PKCE) with per-user Row Level Security.
 - **Light/dark theme support** throughout.
@@ -135,6 +135,7 @@ All remote data goes through **TanStack Query**, with a caching scheme tuned to 
 
 - `services/engine.ts` starts the worker and evaluates one position at a time (depth 16, or 400 ms on slower devices).
 - `hooks/useGameAnalysis.ts` runs it over a whole game and remembers finished games until the page is reloaded.
+- `hooks/useLineAnalysis.ts` does the same for the moves a visitor tries on the board (`helpers/explore.ts`).
 - `helpers/engineAnalysis.ts` turns the evaluations into mistakes and accuracy, using [Lichess's formulas](https://lichess.org/page/accuracy).
 
 Stockfish is licensed under the GPL v3; see `public/engine/README.md` for its source and how to update it.

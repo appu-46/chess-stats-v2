@@ -122,6 +122,22 @@ code {
     source-code-pro, Menlo, Monaco, Consolas, 'Courier New', monospace;
 }
 
+/* Every popup's close button: quiet until pointed at, then red. */
+.mantine-Modal-close.mantine-Modal-close {
+  width: 2.25rem;
+  height: 2.25rem;
+  min-width: 2.25rem;
+  border-radius: 50%;
+  color: inherit;
+  background: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.08));
+}
+
+.mantine-Modal-close.mantine-Modal-close:hover,
+.mantine-Modal-close.mantine-Modal-close:active {
+  color: #fff;
+  background: #dc2626;
+}
+
 .mantine-Switch-track {
   transition: background-color 0.3s ease !important;
 }

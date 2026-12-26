@@ -1,0 +1,61 @@
+// What a game was: how it ended, then the opening and the time control. The
+// game popup's title, and the top of the viewer's panel where there is none.
+import styled from 'styled-components'
+import { formatTimeControl, isDailyGame } from '../helpers/gameFormat'
+import { getTimeControls } from '../helpers/timeControls'
+import type { Platform } from '../helpers/platform'
+import type { TransformedGame } from '../helpers/transformGame'
+
+const Heading = styled.div`
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+`
+
+const Outcome = styled.strong`
+  font-size: 1.1rem;
+  font-weight: 700;
+`
+
+const Details = styled.span`
+  font-size: 0.85rem;
+  font-weight: 400;
+  opacity: 0.75;
+`
+
+// "Blitz · 3+2", "Daily · 3 days per move", or just the class when the
+// platform's own names aren't known (a pasted PGN).
+function timeFormat(game: TransformedGame, platform: Platform | null) {
+  const label =
+    (platform &&
+      getTimeControls(platform).find(
+        (entry) => entry.timeClass === game.time_class,
+      )?.label) ||
+    game.time_class.charAt(0).toUpperCase() + game.time_class.slice(1)
+  const control = formatTimeControl(game.TimeControl)
+  if (isDailyGame(game.time_class, game.TimeControl))
+    return `${label} · ${control} per move`
+  return control === '—' ? label : `${label} · ${control}`
+}
+
+function GameHeading({
+  game,
+  platform,
+}: {
+  game: TransformedGame
+  // null for a game from elsewhere (a pasted PGN).
+  platform: Platform | null
+}) {
+  return (
+    <Heading>
+      <Outcome>
+        {[game.Result, game.Termination].filter(Boolean).join(' · ')}
+      </Outcome>
+      <Details>
+        {[game.opening, timeFormat(game, platform)].filter(Boolean).join(' · ')}
+      </Details>
+    </Heading>
+  )
+}
+
+export default GameHeading

@@ -1,11 +1,12 @@
 // The popup a game list opens when a game is picked. The viewer itself
 // (the board and chess.js) is only downloaded the first time one opens.
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import { Modal } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { useRouter } from '@tanstack/react-router'
 import { gameSearch } from '../helpers/gameLink'
 import { brandModalStyles } from './modalStyles'
+import GameHeading from './GameHeading'
 import Spinner from './Spinner'
 import type { MouseEvent } from 'react'
 import type { TransformedGame } from '../helpers/transformGame'
@@ -37,6 +38,8 @@ function GameViewerModal({
 }) {
   const isPhone = useMediaQuery('(max-width: 768px)')
   const router = useRouter()
+  // Esc then leaves full screen, not the game.
+  const [full, setFull] = useState(false)
 
   // The address that reopens this game: its day on the Games page, with
   // the game named. The same wherever the viewer was opened from.
@@ -53,16 +56,15 @@ function GameViewerModal({
     <Modal
       opened={!!game}
       onClose={onClose}
-      title={game ? `${game.whitePlayer} vs ${game.blackPlayer}` : ''}
-      size="54rem"
+      closeButtonProps={{ 'aria-label': 'Close' }}
+      closeOnEscape={!full}
+      title={game && <GameHeading game={game} platform={platform} />}
+      size="66rem"
       radius="lg"
       centered
       fullScreen={isPhone}
       zIndex={300}
-      styles={{
-        ...brandModalStyles,
-        title: { fontWeight: 700 },
-      }}
+      styles={brandModalStyles}
     >
       {game && (
         <Suspense fallback={<Spinner />}>
@@ -74,6 +76,8 @@ function GameViewerModal({
             platform={platform}
             shareUrl={shareUrl}
             onClose={onClose}
+            onFullChange={setFull}
+            titled
           />
         </Suspense>
       )}

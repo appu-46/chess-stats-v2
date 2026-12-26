@@ -3,6 +3,7 @@ import {
   formatEvaluation,
   judgeMove,
   lineToSans,
+  nextMarked,
   numberLine,
   parseInfo,
   reportGame,
@@ -142,5 +143,23 @@ describe('lines', () => {
     expect(numberLine(START.replace(' w ', ' b '), ['e5', 'Nf3'])).toBe(
       '1… e5 2. Nf3',
     )
+  })
+})
+
+describe('nextMarked', () => {
+  const moves = (['w', 'b', 'w', 'b', 'w'] as const).map((color) => ({ color }))
+  const marks = ['blunder', 'blunder', null, 'mistake', 'blunder'] as const
+  const next = (ply: number, side: 'white' | 'black' = 'white') =>
+    nextMarked(moves, [...marks], side, 'blunder', ply)
+
+  it("goes through one side's marks and starts over", () => {
+    expect(next(0)).toBe(1)
+    expect(next(1)).toBe(5)
+    expect(next(5)).toBe(1)
+    expect(next(3, 'black')).toBe(2)
+  })
+
+  it('has nowhere to go without any', () => {
+    expect(nextMarked(moves, [...marks], 'white', 'mistake', 0)).toBeNull()
   })
 })
