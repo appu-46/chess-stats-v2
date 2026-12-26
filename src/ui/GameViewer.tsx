@@ -3,6 +3,8 @@
 // demand (see GameViewerModal), as it brings chess.js and the board.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import styled from 'styled-components'
+import { createPortal } from 'react-dom'
+import { useReducedMotion } from '@mantine/hooks'
 import { Chessboard } from 'react-chessboard'
 import {
   TbCheck,
@@ -12,6 +14,8 @@ import {
   TbFlag,
   TbLink,
   TbLock,
+  TbMaximize,
+  TbMinimize,
   TbPlayerPauseFilled,
   TbPlayerPlayFilled,
   TbPlayerSkipBackFilled,
@@ -43,11 +47,14 @@ import {
   soundFor,
   storeMuted,
 } from '../helpers/moveSounds'
-import { JUDGEMENTS, judgeMove } from '../helpers/engineAnalysis'
+import { judgeMove } from '../helpers/engineAnalysis'
+import useFullScreen from '../hooks/useFullScreen'
 import useGameAnalysis from '../hooks/useGameAnalysis'
 import { RESULT_COLORS, SideDot } from './GameResult'
 import PlayerHoverCard from './PlayerHoverCard'
 import AnalyseOnLichess from './AnalyseOnLichess'
+import { boardPieces } from './boardPieces'
+import JudgementDots from './JudgementDots'
 import EvaluationBar from './EvaluationBar'
 import GameAnalysis from './GameAnalysis'
 import type { ReactNode } from 'react'
@@ -56,17 +63,24 @@ import type { TransformedGame } from '../helpers/transformGame'
 import type { Platform } from '../helpers/platform'
 
 const AUTOPLAY_MS = 900
+// How long a piece takes to glide to its square.
+const GLIDE_MS = 260
 
 // `$large`: a page with the room for it (Analyse) gives the board more
 // space than the game popup can.
-const Layout = styled.div<{ $large?: boolean }>`
+const Layout = styled.div<{ $large?: boolean; $full?: boolean }>`
   display: grid;
-  grid-template-columns: ${({ $large }) =>
-    $large
-      ? 'minmax(0, 40rem) minmax(15rem, 1fr)'
-      : 'minmax(0, 26rem) minmax(13rem, 1fr)'};
+  grid-template-columns: ${({ $large, $full }) =>
+    $full
+      ? 'minmax(0, calc(100dvh - 13rem)) minmax(18rem, 28rem)'
+      : $large
+        ? 'minmax(0, 40rem) minmax(15rem, 1fr)'
+        : 'minmax(0, 26rem) minmax(13rem, 1fr)'};
   gap: 1.25rem;
   align-items: stretch;
+  ${({ $full }) =>
+    $full &&
+    'gap: 2rem; justify-content: center; align-content: center; min-height: 100%;'}
 
   /* Phones and narrow windows: the moves go under the board. */
   @media (max-width: 768px) {
@@ -75,7 +89,7 @@ const Layout = styled.div<{ $large?: boolean }>`
   }
 `
 
-const BoardColumn = styled.div<{ $large?: boolean }>`
+const BoardColumn = styled.div<{ $large?: boolean; $full?: boolean }>`
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -84,13 +98,33 @@ const BoardColumn = styled.div<{ $large?: boolean }>`
      in the popup, under its title; on a page, under the page's own
      header (and the controls below the board either way). */
   width: 100%;
-  max-width: ${({ $large }) =>
-    $large ? 'min(40rem, 100dvh - 16rem)' : 'min(26rem, 100dvh - 19rem)'};
+  max-width: ${({ $large, $full }) =>
+    $full
+      ? 'calc(100dvh - 13rem)'
+      : $large
+        ? 'min(40rem, 100dvh - 16rem)'
+        : 'min(26rem, 100dvh - 19rem)'};
   margin: 0 auto;
 
   /* Phones: the moves sit under the board, so leave them room too. */
   @media (max-width: 768px) {
     max-width: min(26rem, 100dvh - 23rem);
+  }
+`
+
+// Over everything on the page, in the page's own colours.
+const FullScreen = styled.div`
+  position: fixed;
+  inset: 0;
+  /* Above the game popup (300), below the hover cards (400). */
+  z-index: 350;
+  padding: 1rem 2rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: light-dark(#e6f4ed, #0a1813);
+
+  @media (max-width: 768px) {
+    padding: 0.75rem;
   }
 `
 
@@ -130,18 +164,25 @@ const Clock = styled.span<{ $active: boolean }>`
     $active ? 'inset 0 0 0 1.5px var(--brand-border)' : 'none'};
 `
 
-// The board, with the evaluation bar on its left once there is one.
-const BoardRow = styled.div`
-  display: flex;
-  gap: 0.4rem;
-`
-
 const BoardFrame = styled.div`
   position: relative;
-  flex: 1;
-  min-width: 0;
-  border-radius: 8px;
+  border-radius: 12px;
   overflow: hidden;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+
+  /* A moving piece. The global "* { transition: ... !important }" theme
+     rule replaces the board's own transition, which made pieces jump; this
+     outranks it. Only while moving, so nothing slides back afterwards. */
+  && [data-piece][style*='translate'] {
+    transition: transform ${GLIDE_MS}ms cubic-bezier(0.3, 0.7, 0.25, 1) !important;
+  }
+
+  /* The coordinates keep their square's colour; the theme recolours every
+     span. */
+  && [data-square] span span {
+    color: inherit;
+  }
+
   /* The king badges size their symbols by the board's width. */
   container-type: inline-size;
   /* Stops the page scrolling or zooming when the board is touched. */
@@ -177,7 +218,8 @@ const KingBadge = styled.span<{
   font-weight: 800;
   line-height: 1;
   pointer-events: auto;
-  animation: king-badge-pop 0.25s ease-out;
+  /* Once the last piece has landed. */
+  animation: king-badge-pop 0.25s ease-out ${GLIDE_MS}ms backwards;
 
   && {
     color: white;
@@ -289,15 +331,9 @@ const MoveTime = styled.span`
   font-variant-numeric: tabular-nums;
 `
 
-// "?!", "?" or "??" after a move the engine marked. On the current move it
-// keeps the button's own colour, which its background needs.
-const MoveMark = styled.span<{ $color: string | null }>`
-  margin-left: 0.15rem;
-  font-weight: 700;
-
-  && {
-    color: ${({ $color }) => $color ?? 'inherit'};
-  }
+// The dots after a move the engine marked.
+const MoveMark = styled.span`
+  margin-left: 0.45rem;
 `
 
 const MoveButton = styled.button<{ $active: boolean }>`
@@ -373,9 +409,19 @@ const Problem = styled.div`
 `
 
 // The engine's best move.
-const ARROW_COLOR = 'rgba(37, 99, 235, 0.75)'
+const ARROW_COLOR = '#f2b84b'
 
-const LAST_MOVE_STYLE = { background: 'rgba(255, 213, 79, 0.45)' }
+const LAST_MOVE_STYLE = { background: 'rgba(110, 231, 183, 0.6)' }
+
+// Jade squares, deeper on the dark theme.
+const DARK_SQUARE = 'light-dark(#74b49b, #3f7f69)'
+const LIGHT_SQUARE = 'light-dark(#e6f6ee, #c3e4d5)'
+const NOTATION = {
+  position: 'absolute',
+  fontSize: '0.68rem',
+  fontWeight: 600,
+  opacity: 0.6,
+} as const
 
 // The losing king's marker says how the game was lost; in a draw both
 // kings carry the kind of draw ("½" where there's no better picture).
@@ -443,6 +489,7 @@ function GameViewer({
   shareUrl,
   onClose,
   large = false,
+  onFullChange,
 }: {
   game: TransformedGame
   // The player whose games these are: the board starts from their side.
@@ -456,6 +503,8 @@ function GameViewer({
   onClose?: () => void
   // On a page with room to spare: a bigger board.
   large?: boolean
+  // Told as the viewer starts or stops filling the screen.
+  onFullChange?: (full: boolean) => void
 }) {
   const [copied, setCopied] = useState(false)
 
@@ -509,6 +558,10 @@ function GameViewer({
   )
   // How many moves have been played on the board: 0 is the start.
   const [ply, setPly] = useState(0)
+  // The last move whose piece has arrived; the arrow waits for it.
+  const [landedPly, setLandedPly] = useState(0)
+  const reducedMotion = useReducedMotion()
+  const { full, toggle: toggleFull } = useFullScreen(onFullChange)
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(readMuted)
   const total = replay?.moves.length ?? 0
@@ -526,6 +579,11 @@ function GameViewer({
     return () => clearTimeout(timer)
   }, [playing, ply, total])
 
+  useEffect(() => {
+    const timer = setTimeout(() => setLandedPly(ply), GLIDE_MS + 40)
+    return () => clearTimeout(timer)
+  }, [ply])
+
   // A sound for each move shown, as on the chess sites: the move's own
   // (capture, check, castling...), and a chime on reaching the end.
   // Nothing on first showing the game, or when going back to the start.
@@ -539,7 +597,7 @@ function GameViewer({
   }, [ply, muted, replay, total])
 
   // Arrow keys step, Home/End jump, Space plays, as on the chess sites;
-  // M mutes.
+  // M mutes, F fills the screen.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.metaKey || event.ctrlKey || event.altKey) return
@@ -560,7 +618,10 @@ function GameViewer({
       else if (event.key === 'ArrowRight') go(ply + 1)
       else if (event.key === 'Home') go(0)
       else if (event.key === 'End') go(total)
-      else if (event.key === 'm' || event.key === 'M') {
+      else if (event.key === 'f' || event.key === 'F') {
+        event.preventDefault()
+        toggleFull()
+      } else if (event.key === 'm' || event.key === 'M') {
         event.preventDefault()
         setMuted((value) => {
           storeMuted(!value)
@@ -576,7 +637,7 @@ function GameViewer({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [ply, total])
+  }, [ply, total, toggleFull])
 
   // Keep the current move in view by scrolling the list itself.
   // scrollIntoView would also scroll the popup, and on a short phone that
@@ -593,7 +654,8 @@ function GameViewer({
     if (top < list.scrollTop) list.scrollTop = top - 4
     else if (top + move.offsetHeight > list.scrollTop + list.clientHeight)
       list.scrollTop = top + move.offsetHeight - list.clientHeight + 4
-  }, [ply])
+    // `full`: the list starts from the top again as the screen fills.
+  }, [ply, full])
 
   const siteLink = game.url ? (
     <SiteLink href={game.url} target="_blank" rel="noopener noreferrer">
@@ -618,7 +680,8 @@ function GameViewer({
   const atEnd = ply >= total
   const analysing = analysis.status === 'running' || analysis.status === 'done'
   // Not while the game plays by itself, when it would only flicker.
-  const bestMove = playing ? undefined : evaluations.at(ply)?.line.at(0)
+  const bestMove =
+    playing || landedPly !== ply ? undefined : evaluations.at(ply)?.line.at(0)
 
   function step(next: number) {
     setPlaying(false)
@@ -712,69 +775,73 @@ function GameViewer({
         })
       : []
 
-  return (
-    <Layout $large={large}>
-      <BoardColumn $large={large}>
+  const viewer = (
+    <Layout $large={large} $full={full}>
+      <BoardColumn $large={large} $full={full}>
         {playerBar(top)}
-        <BoardRow>
-          {analysing && (
-            <EvaluationBar
-              evaluation={evaluations.at(ply)}
-              orientation={orientation}
-            />
-          )}
-          <BoardFrame>
-            <Chessboard
-              options={{
-                id: 'game-viewer',
-                position: current ? current.fen : replay.startFen,
-                boardOrientation: orientation,
-                allowDragging: false,
-                allowDrawingArrows: false,
-                arrows: bestMove
-                  ? [
-                      {
-                        startSquare: bestMove.slice(0, 2),
-                        endSquare: bestMove.slice(2, 4),
-                        color: ARROW_COLOR,
-                      },
-                    ]
-                  : [],
-                animationDurationInMs: 180,
-                darkSquareStyle: { backgroundColor: '#5f9a7d' },
-                lightSquareStyle: { backgroundColor: '#e9f3ec' },
-                squareStyles: current
-                  ? {
-                      [current.from]: LAST_MOVE_STYLE,
-                      [current.to]: LAST_MOVE_STYLE,
-                      // After the last move's highlight, so a king that just
-                      // moved still shows its result colour.
-                      ...Object.fromEntries(
-                        kingMarks.map((mark) => [
-                          mark.square,
-                          squareTint(mark.color),
-                        ]),
-                      ),
-                    }
-                  : {},
-              }}
-            />
-            {kingMarks.map((mark) => (
-              <KingBadge
-                key={mark.side}
-                $column={mark.column}
-                $row={mark.row}
-                $color={mark.color}
-                title={mark.label}
-                role="img"
-                aria-label={`${mark.side === 'white' ? 'White' : 'Black'}: ${mark.label}`}
-              >
-                {mark.icon}
-              </KingBadge>
-            ))}
-          </BoardFrame>
-        </BoardRow>
+        <BoardFrame>
+          <Chessboard
+            options={{
+              id: 'game-viewer',
+              position: current ? current.fen : replay.startFen,
+              boardOrientation: orientation,
+              allowDragging: false,
+              allowDrawingArrows: false,
+              arrows: bestMove
+                ? [
+                    {
+                      startSquare: bestMove.slice(0, 2),
+                      endSquare: bestMove.slice(2, 4),
+                      color: ARROW_COLOR,
+                    },
+                  ]
+                : [],
+              animationDurationInMs: GLIDE_MS,
+              showAnimations: !reducedMotion,
+              pieces: boardPieces,
+              darkSquareStyle: { backgroundColor: DARK_SQUARE },
+              lightSquareStyle: { backgroundColor: LIGHT_SQUARE },
+              darkSquareNotationStyle: { color: '#eafff5' },
+              lightSquareNotationStyle: { color: '#174536' },
+              alphaNotationStyle: { ...NOTATION, bottom: 2, right: 4 },
+              numericNotationStyle: { ...NOTATION, top: 2, left: 3 },
+              squareStyles: current
+                ? {
+                    [current.from]: LAST_MOVE_STYLE,
+                    [current.to]: LAST_MOVE_STYLE,
+                    // After the last move's highlight, so a king that just
+                    // moved still shows its result colour.
+                    ...Object.fromEntries(
+                      kingMarks.map((mark) => [
+                        mark.square,
+                        squareTint(mark.color),
+                      ]),
+                    ),
+                  }
+                : {},
+            }}
+          />
+          {kingMarks.map((mark) => (
+            <KingBadge
+              key={mark.side}
+              $column={mark.column}
+              $row={mark.row}
+              $color={mark.color}
+              title={mark.label}
+              role="img"
+              aria-label={`${mark.side === 'white' ? 'White' : 'Black'}: ${mark.label}`}
+            >
+              {mark.icon}
+            </KingBadge>
+          ))}
+        </BoardFrame>
         {playerBar(orientation)}
+        {analysing && (
+          <EvaluationBar
+            evaluation={evaluations.at(ply)}
+            orientation={orientation}
+          />
+        )}
 
         <Controls>
           <ControlButton
@@ -842,6 +909,14 @@ function GameViewer({
           >
             {muted ? <TbVolumeOff size={18} /> : <TbVolume size={18} />}
           </ControlButton>
+          <ControlButton
+            onClick={toggleFull}
+            aria-label={full ? 'Leave full screen' : 'Full screen'}
+            aria-keyshortcuts="F"
+            title={full ? 'Leave full screen (F)' : 'Full screen (F)'}
+          >
+            {full ? <TbMinimize size={18} /> : <TbMaximize size={18} />}
+          </ControlButton>
         </Controls>
       </BoardColumn>
 
@@ -891,11 +966,8 @@ function GameViewer({
                 >
                   {move.san}
                   {judgement && (
-                    <MoveMark
-                      $color={active ? null : JUDGEMENTS[judgement].color}
-                      title={JUDGEMENTS[judgement].label}
-                    >
-                      {JUDGEMENTS[judgement].symbol}
+                    <MoveMark>
+                      <JudgementDots judgement={judgement} inherit={active} />
                     </MoveMark>
                   )}
                   {daily && move.clock && (
@@ -929,6 +1001,11 @@ function GameViewer({
       </Side>
     </Layout>
   )
+
+  // Moved to the end of the page, as the popup it may be in would hold it.
+  return full
+    ? createPortal(<FullScreen>{viewer}</FullScreen>, document.body)
+    : viewer
 }
 
 export default GameViewer

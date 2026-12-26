@@ -13,6 +13,7 @@ import {
   winPercent,
 } from '../helpers/engineAnalysis'
 import { SideDot } from './GameResult'
+import JudgementDots from './JudgementDots'
 import type { MouseEvent } from 'react'
 import type { Evaluation, Judgement, Side } from '../helpers/engineAnalysis'
 import type { AnalysisStatus } from '../hooks/useGameAnalysis'
@@ -91,20 +92,66 @@ const StopButton = styled.button`
   }
 `
 
-const Graph = styled.svg`
-  display: block;
-  width: 100%;
-  height: 4rem;
-  border-radius: 8px;
-  background: #3b3f3d;
+// The game as a line around an even middle: above it White is better, below
+// it Black. The marker and dots sit on top as plain elements, since the
+// drawing is stretched to fit and would squash them.
+const Graph = styled.div`
+  position: relative;
+  height: 4.5rem;
+  border-radius: 10px;
+  overflow: hidden;
   cursor: pointer;
+  background: light-dark(rgba(52, 163, 126, 0.09), rgba(110, 231, 183, 0.06));
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
 `
 
-const Table = styled.div`
+const Playhead = styled.div`
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: light-dark(var(--brand), var(--brand-soft));
+  box-shadow: 0 0 10px var(--brand-glow-strong);
+  pointer-events: none;
+
+  /* Outranks the global "* { transition: ... !important }" rule. */
+  && {
+    transition: left 0.3s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+`
+
+const Spot = styled.i<{ $color: string }>`
+  position: absolute;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: ${({ $color }) => $color};
+  pointer-events: none;
+`
+
+const Cards = styled.div`
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(4, auto);
-  align-items: center;
-  gap: 0.2rem 0.8rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+`
+
+const Card = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: 0.55rem 0.7rem;
+  border-radius: 10px;
+  border: 1px solid var(--brand-ring-faint);
+  background: light-dark(rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.03));
   font-variant-numeric: tabular-nums;
 `
 
@@ -113,6 +160,7 @@ const Player = styled.span`
   align-items: center;
   gap: 0.45rem;
   min-width: 0;
+  font-size: 0.8rem;
 
   & > span:last-child {
     overflow: hidden;
@@ -121,11 +169,36 @@ const Player = styled.span`
   }
 `
 
-const Accuracy = styled.strong`
-  text-align: right;
+const Accuracy = styled.div`
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: light-dark(var(--brand), var(--brand-soft));
+
+  small {
+    margin-left: 0.35rem;
+    font-size: 0.72rem;
+    font-weight: 500;
+    opacity: 0.75;
+  }
 `
 
-const Mark = styled.span<{ $judgement: Judgement }>`
+const Counts = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+`
+
+const Count = styled.span<{ $none: boolean }>`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  opacity: ${({ $none }) => ($none ? 0.4 : 1)};
+`
+
+const Verdict = styled.span<{ $judgement: Judgement }>`
   font-weight: 700;
 
   && {
@@ -219,14 +292,15 @@ function GameAnalysis({
     )
   }
 
-  // The graph is one unit wide per move and 100 high, stretched to fit.
-  const area = evaluations.length
-    ? `M0,100 ${evaluations
-        .map((entry, index) => `L${index},${100 - winPercent(entry)}`)
-        .join(' ')} L${evaluations.length - 1},100 Z`
-    : ''
+  // The drawing is one unit wide per move and 100 high, stretched to fit.
+  // Never quite touches the edges, where the line would be cut in half.
+  const height = (entry: Evaluation) => 4 + (100 - winPercent(entry)) * 0.92
+  const line = evaluations
+    .map((entry, index) => `${index},${height(entry)}`)
+    .join(' L')
+  const reached = evaluations.length - 1
 
-  function pick(event: MouseEvent<SVGSVGElement>) {
+  function pick(event: MouseEvent<HTMLElement>) {
     const box = event.currentTarget.getBoundingClientRect()
     onPick(Math.round(((event.clientX - box.left) / box.width) * total))
   }
@@ -256,68 +330,96 @@ function GameAnalysis({
 
       {/* A shortcut for the mouse; the moves below do the same by keyboard. */}
       <Graph
-        viewBox={`0 0 ${total} 100`}
-        preserveAspectRatio="none"
         onClick={pick}
         role="img"
         aria-label="Evaluation through the game: the higher, the better for White"
       >
-        <path d={area} fill="#f4f7f5" />
-        <line
-          x1={0}
-          x2={total}
-          y1={50}
-          y2={50}
-          stroke="#8a938e"
-          strokeWidth={1}
-          strokeDasharray="3 3"
-          vectorEffect="non-scaling-stroke"
-        />
-        <line
-          x1={ply}
-          x2={ply}
-          y1={0}
-          y2={100}
-          stroke="#34a37e"
-          strokeWidth={2.5}
-          vectorEffect="non-scaling-stroke"
-        />
+        <svg viewBox={`0 0 ${total} 100`} preserveAspectRatio="none">
+          <defs>
+            <linearGradient
+              id="analysis-tide"
+              gradientUnits="userSpaceOnUse"
+              x1="0"
+              y1="0"
+              x2="0"
+              y2="100"
+            >
+              <stop offset="0" stopColor="#6ee7b7" stopOpacity="0.75" />
+              <stop offset="0.5" stopColor="#6ee7b7" stopOpacity="0.12" />
+              <stop offset="0.5" stopColor="#7f9cc9" stopOpacity="0.12" />
+              <stop offset="1" stopColor="#7f9cc9" stopOpacity="0.75" />
+            </linearGradient>
+          </defs>
+          {reached >= 0 && (
+            <>
+              <path
+                d={`M0,50 L${line} L${reached},50 Z`}
+                fill="url(#analysis-tide)"
+              />
+              <path
+                d={`M${line}`}
+                fill="none"
+                stroke="#34a37e"
+                strokeWidth={2}
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            </>
+          )}
+        </svg>
+        {judgements.map((entry, index) =>
+          entry && entry !== 'inaccuracy' ? (
+            <Spot
+              key={index}
+              $color={JUDGEMENTS[entry].color}
+              style={{
+                left: `${((index + 1) / total) * 100}%`,
+                top: `${height(evaluations[index + 1])}%`,
+              }}
+            />
+          ) : null,
+        )}
+        <Playhead style={{ left: `${(ply / total) * 100}%` }} />
       </Graph>
 
       {report && (
-        <Table>
+        <Cards>
           {(['white', 'black'] as const).map((side) => {
             const { accuracy, counts } = report[side]
             return (
-              <div key={side} style={{ display: 'contents' }}>
+              <Card key={side}>
                 <Player>
                   <SideDot $side={side} />
                   <span>{players[side]}</span>
                 </Player>
-                {KINDS.map((kind) => (
-                  <Mark
-                    key={kind}
-                    $judgement={kind}
-                    title={JUDGEMENTS[kind].plural}
-                    aria-label={`${JUDGEMENTS[kind].plural}: ${counts[kind]}`}
-                  >
-                    {counts[kind]}
-                    {JUDGEMENTS[kind].symbol}
-                  </Mark>
-                ))}
-                <Accuracy title="Accuracy">
+                <Accuracy>
                   {accuracy === null ? '—' : `${Math.round(accuracy)}%`}
+                  <small>accuracy</small>
                 </Accuracy>
-              </div>
+                <Counts>
+                  {KINDS.map((kind) => (
+                    <Count
+                      key={kind}
+                      $none={counts[kind] === 0}
+                      title={JUDGEMENTS[kind].plural}
+                    >
+                      <JudgementDots judgement={kind} />
+                      {counts[kind]}
+                    </Count>
+                  ))}
+                </Counts>
+              </Card>
             )
           })}
-        </Table>
+        </Cards>
       )}
 
       <Position>
         {judgement && (
           <div>
-            <Mark $judgement={judgement}>{JUDGEMENTS[judgement].label}.</Mark>
+            <Verdict $judgement={judgement}>
+              {JUDGEMENTS[judgement].label}.
+            </Verdict>
             {better && (
               <>
                 {' '}

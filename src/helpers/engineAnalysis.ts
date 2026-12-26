@@ -25,25 +25,25 @@ export type Judgement = 'inaccuracy' | 'mistake' | 'blunder'
 
 export const JUDGEMENTS: Record<
   Judgement,
-  { label: string; plural: string; symbol: string; color: string }
+  { label: string; plural: string; dots: number; color: string }
 > = {
   inaccuracy: {
     label: 'Inaccuracy',
     plural: 'Inaccuracies',
-    symbol: '?!',
-    color: 'light-dark(#a16207, #facc15)',
+    dots: 1,
+    color: 'light-dark(#a9781f, #e6c170)',
   },
   mistake: {
     label: 'Mistake',
     plural: 'Mistakes',
-    symbol: '?',
-    color: 'light-dark(#c2410c, #fb923c)',
+    dots: 2,
+    color: 'light-dark(#b65a2a, #e89a6a)',
   },
   blunder: {
     label: 'Blunder',
     plural: 'Blunders',
-    symbol: '??',
-    color: 'light-dark(#dc2626, #f87171)',
+    dots: 3,
+    color: 'light-dark(#b8405a, #ee7f95)',
   },
 }
 

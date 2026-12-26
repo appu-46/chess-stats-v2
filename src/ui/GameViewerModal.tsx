@@ -1,6 +1,6 @@
 // The popup a game list opens when a game is picked. The viewer itself
 // (the board and chess.js) is only downloaded the first time one opens.
-import { Suspense, lazy } from 'react'
+import { Suspense, lazy, useState } from 'react'
 import { Modal } from '@mantine/core'
 import { useMediaQuery } from '@mantine/hooks'
 import { useRouter } from '@tanstack/react-router'
@@ -37,6 +37,8 @@ function GameViewerModal({
 }) {
   const isPhone = useMediaQuery('(max-width: 768px)')
   const router = useRouter()
+  // Esc then leaves full screen, not the game.
+  const [full, setFull] = useState(false)
 
   // The address that reopens this game: its day on the Games page, with
   // the game named. The same wherever the viewer was opened from.
@@ -53,6 +55,7 @@ function GameViewerModal({
     <Modal
       opened={!!game}
       onClose={onClose}
+      closeOnEscape={!full}
       title={game ? `${game.whitePlayer} vs ${game.blackPlayer}` : ''}
       size="54rem"
       radius="lg"
@@ -74,6 +77,7 @@ function GameViewerModal({
             platform={platform}
             shareUrl={shareUrl}
             onClose={onClose}
+            onFullChange={setFull}
           />
         </Suspense>
       )}
