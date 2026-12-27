@@ -143,3 +143,10 @@ export function recapSeasonYear(today = dayjs()): number | null {
   if (today.month() === 0 && today.date() <= 15) return today.year() - 1
   return null
 }
+
+// The year a recap is about when nobody asked for one: this year's from
+// December on, and last year's until then. A year barely begun has nothing
+// to look back on, and people search for the last one well past January.
+export function recapYear(today = dayjs()): number {
+  return today.month() === 11 ? today.year() : today.year() - 1
+}

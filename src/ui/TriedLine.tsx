@@ -1,7 +1,6 @@
-// The line the visitor is trying out on the game viewer's board, with a way
-// back to the game. Without one, a word on how to start.
-import styled from 'styled-components'
-import { TbArrowBackUp } from 'react-icons/tb'
+// The line the visitor is trying out on the game viewer's board. Without
+// one, a word on how to start. (The way back to the game is by the board.)
+import styled, { keyframes } from 'styled-components'
 import { moveLabels } from '../helpers/engineAnalysis'
 import type { Line } from '../helpers/explore'
 
@@ -11,7 +10,23 @@ const Hint = styled.p`
   opacity: 0.65;
 `
 
+const glow = keyframes`
+  30% {
+    box-shadow:
+      0 0 0 2px var(--own-line),
+      0 0 22px color-mix(in srgb, var(--own-line) 50%, transparent);
+  }
+`
+
+// Glows once as it appears, to say where the visitor's moves are going.
 const Box = styled.div`
+  box-shadow: 0 0 0 1.5px var(--own-line);
+  animation: ${glow} 1.4s ease-out;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
@@ -22,32 +37,7 @@ const Box = styled.div`
 `
 
 const Head = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
   font-weight: 700;
-`
-
-const Back = styled.button`
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  min-height: 2rem;
-  padding: 0 0.6rem;
-  border: 0;
-  border-radius: 8px;
-  cursor: pointer;
-  font: inherit;
-  font-size: 0.82rem;
-  font-weight: 600;
-  color: inherit;
-  background: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.1));
-
-  &:hover,
-  &:focus-visible {
-    background: light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.16));
-  }
 `
 
 const Moves = styled.div`
@@ -75,26 +65,18 @@ function TriedLine({
   line,
   startFen,
   onPick,
-  onLeave,
 }: {
   line: Line | null
   // The game position the line branches off from.
   startFen: string
   // Shows the line after this many of its moves.
   onPick: (at: number) => void
-  onLeave: () => void
 }) {
   if (!line) return <Hint>Move any piece to try a line of your own.</Hint>
   const labels = moveLabels(startFen, line.moves.length)
   return (
     <Box role="group" aria-label="Your line">
-      <Head>
-        Your line
-        <Back type="button" onClick={onLeave}>
-          <TbArrowBackUp size={15} aria-hidden />
-          Back to game
-        </Back>
-      </Head>
+      <Head>Your line</Head>
       <Moves>
         {line.moves.map((move, index) => {
           const active = index + 1 === line.at

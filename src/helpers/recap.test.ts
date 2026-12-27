@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import dayjs from 'dayjs'
-import { recapFacts, recapSeasonYear } from './recap'
+import { recapFacts, recapSeasonYear, recapYear } from './recap'
 import type { TransformedGame } from './transformGame'
 
 // A game that ended at local time `when`, as the transform would make it.
@@ -96,4 +96,12 @@ describe('recapSeasonYear', () => {
     expect(recapSeasonYear(dayjs('2027-01-16'))).toBeNull()
     expect(recapSeasonYear(dayjs('2026-11-30'))).toBeNull()
   })
+})
+
+it('recaps the last full year until December', () => {
+  expect(recapYear(dayjs('2026-12-01'))).toBe(2026)
+  expect(recapYear(dayjs('2027-01-10'))).toBe(2026)
+  expect(recapYear(dayjs('2027-01-16'))).toBe(2026)
+  expect(recapYear(dayjs('2027-11-30'))).toBe(2026)
+  expect(recapYear(dayjs('2027-12-01'))).toBe(2027)
 })

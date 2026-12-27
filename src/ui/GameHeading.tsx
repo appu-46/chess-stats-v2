@@ -3,10 +3,12 @@
 import styled from 'styled-components'
 import { formatTimeControl, isDailyGame } from '../helpers/gameFormat'
 import { getTimeControls } from '../helpers/timeControls'
+import { dulled } from '../styles/dulled'
 import type { Platform } from '../helpers/platform'
 import type { TransformedGame } from '../helpers/transformGame'
 
 const Heading = styled.div`
+  ${dulled}
   display: flex;
   flex-direction: column;
   line-height: 1.35;

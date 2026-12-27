@@ -34,7 +34,7 @@ import {
   platformSearch,
 } from '../helpers/platform'
 import DarkModeToggle from '../ui/DarkModeToggle'
-import { recapSeasonYear } from '../helpers/recap'
+import { recapSeasonYear, recapYear } from '../helpers/recap'
 import useDesignerSignature from '../hooks/useDesignerSignature'
 import SignatureLogo from '../ui/SignatureLogo'
 import PencilFilter from '../ui/PencilFilter'
@@ -218,9 +218,8 @@ function SideBar() {
   const avatar: string | undefined = googleUser?.picture
   const displayName: string = googleUser?.given_name ?? ''
 
-  // The year in season (or the current one) for whoever the sidebar is
+  // The latest recap year for whoever the sidebar is
   // about, else the recap's front page to pick a player.
-  const recapYear = String(recapSeasonYear() ?? new Date().getFullYear())
   function recapLink(
     className: string,
     content: ReactNode,
@@ -235,7 +234,7 @@ function SideBar() {
       <Link
         to="/recap/$username"
         params={{ username }}
-        search={{ year: recapYear, ...search }}
+        search={{ year: String(recapYear()), ...search }}
         {...props}
       >
         {content}

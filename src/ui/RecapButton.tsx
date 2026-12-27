@@ -2,131 +2,18 @@
 // which asks whose year to show (a recap is always one player's) and then
 // opens it. Starts from whatever was typed in the page's own search.
 import { useState } from 'react'
-import styled, { keyframes } from 'styled-components'
+import styled from 'styled-components'
 import { useNavigate } from '@tanstack/react-router'
 import { Modal } from '@mantine/core'
 import { TbPlayerTrackPrevFilled } from 'react-icons/tb'
-import dayjs from 'dayjs'
 import useFamousPlayers from '../hooks/useFamousPlayers'
 import { platformSearch } from '../helpers/platform'
-import { recapSeasonYear } from '../helpers/recap'
+import { recapYear } from '../helpers/recap'
+import { HeroButton, HeroIcon, HeroWords } from './HeroButton'
 import PlayerSearchBar from './PlayerSearchBar'
 import { brandModalStyles } from './modalStyles'
 import type { FormEvent } from 'react'
 import type { Platform } from '../helpers/platform'
-
-const glow = keyframes`
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 1px rgba(110, 231, 183, 0.35),
-      0 6px 24px rgba(52, 163, 126, 0.35);
-  }
-
-  50% {
-    box-shadow:
-      0 0 0 1px rgba(110, 231, 183, 0.6),
-      0 8px 36px rgba(52, 163, 126, 0.6);
-  }
-`
-
-// A band of light passing over the button now and then.
-const shine = keyframes`
-  0%,
-  65% {
-    transform: translateX(-120%) skewX(-20deg);
-  }
-
-  100% {
-    transform: translateX(320%) skewX(-20deg);
-  }
-`
-
-const Button = styled.button`
-  position: relative;
-  overflow: hidden;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.85rem;
-  padding: 0.8rem 1.5rem 0.8rem 1.1rem;
-  border: none;
-  border-radius: 999px;
-  cursor: pointer;
-  color: #fff;
-  text-align: left;
-  /* Deeper than the site's usual green fill, so white text reads well. */
-  background: linear-gradient(135deg, #17785a, #239c78 55%, #2fb58c);
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  animation: ${glow} 2.6s ease-in-out infinite;
-  transition: transform 0.15s ease;
-
-  &::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    width: 35%;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      rgba(255, 255, 255, 0.35),
-      transparent
-    );
-    animation: ${shine} 3.8s ease-in-out infinite;
-    pointer-events: none;
-  }
-
-  &:hover {
-    transform: translateY(-2px) scale(1.02);
-  }
-
-  &:active {
-    transform: scale(0.98);
-  }
-
-  &:focus-visible {
-    outline: 2px solid #fff;
-    outline-offset: 3px;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-
-    &::after {
-      animation: none;
-      display: none;
-    }
-  }
-`
-
-// The global theme colours every span directly (styles.css), so the
-// button's white has to be asked for again on its inner spans.
-const Icon = styled.span`
-  color: inherit;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.4rem;
-  height: 2.4rem;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.2);
-`
-
-const Words = styled.span`
-  color: inherit;
-  display: flex;
-  flex-direction: column;
-  line-height: 1.2;
-
-  strong {
-    font-size: 1.15rem;
-    font-weight: 800;
-  }
-
-  small {
-    font-size: 0.82rem;
-    opacity: 0.9;
-  }
-`
 
 const Body = styled.div`
   display: flex;
@@ -284,20 +171,20 @@ function RecapButton({
   username: string
   platform: Platform
 }) {
-  const year = recapSeasonYear() ?? dayjs().year()
+  const year = recapYear()
   const [open, setOpen] = useState(false)
 
   return (
     <>
-      <Button type="button" onClick={() => setOpen(true)}>
-        <Icon>
+      <HeroButton type="button" onClick={() => setOpen(true)}>
+        <HeroIcon>
           <TbPlayerTrackPrevFilled size={20} aria-hidden />
-        </Icon>
-        <Words>
+        </HeroIcon>
+        <HeroWords>
           <strong>Your {year} Recap</strong>
           <small>Rewind any player's year in chess →</small>
-        </Words>
-      </Button>
+        </HeroWords>
+      </HeroButton>
 
       <RecapPicker
         opened={open}

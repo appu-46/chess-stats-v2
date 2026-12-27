@@ -2,7 +2,6 @@
 // meant to come up when people search for a chess year in review), and
 // asks whose year to show.
 import styled from 'styled-components'
-import dayjs from 'dayjs'
 import { TbPlayerTrackPrevFilled } from 'react-icons/tb'
 import {
   IconCalendarStats,
@@ -13,7 +12,7 @@ import {
   IconTrophy,
 } from '@tabler/icons-react'
 import usePlatform from '../hooks/usePlatform'
-import { recapSeasonYear } from '../helpers/recap'
+import { recapYear } from '../helpers/recap'
 import { RecapPickerForm } from '../ui/RecapButton'
 import {
   FeatureCard,
@@ -138,7 +137,7 @@ const Picker = styled.div`
 
 function RecapHome() {
   const platform = usePlatform()
-  const year = recapSeasonYear() ?? dayjs().year()
+  const year = recapYear()
 
   return (
     <Page>

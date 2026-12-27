@@ -3,6 +3,7 @@
 // of the board has the lower part, so the marker climbs as they do better.
 // On phones, where the board needs the width, it lies flat under the board
 // and the marker moves right instead.
+import { useState } from 'react'
 import styled from 'styled-components'
 import { formatEvaluation, winPercent } from '../helpers/engineAnalysis'
 import type { CSSProperties } from 'react'
@@ -73,9 +74,13 @@ const Share = styled.div<{ $side: Side }>`
   }
 `
 
-const Score = styled.span`
+// Shifted back by as much of its own size as it is along the rail, so at
+// either end it sits flush with the end instead of hanging off the board.
+// `$waiting`: the score is still the last position's. Only shows if the
+// engine takes a while, so quick answers don't make it blink.
+const Score = styled.span<{ $waiting: boolean }>`
   position: absolute;
-  bottom: var(--marker);
+  bottom: var(--share);
   left: 50%;
   min-width: 2.1rem;
   padding: 0.15rem 0.2rem;
@@ -88,21 +93,29 @@ const Score = styled.span`
   font-variant-numeric: tabular-nums;
   background: var(--brand-fill);
   box-shadow: 0 2px 10px var(--brand-glow);
-  transform: translate(-50%, 50%);
+  transform: translate(-50%, var(--share));
 
   && {
     color: var(--on-brand);
-    transition: bottom ${GLIDE} !important;
+    opacity: ${({ $waiting }) => ($waiting ? 0.55 : 1)};
+    transition:
+      bottom ${GLIDE},
+      transform ${GLIDE},
+      opacity 0.2s ${({ $waiting }) => ($waiting ? '0.6s' : '0s')} !important;
   }
 
   @media (max-width: 768px) {
     bottom: 50%;
-    left: var(--marker);
+    left: var(--share);
+    transform: translate(calc(-1 * var(--share)), 50%);
     min-width: 2.9rem;
     font-size: 0.75rem;
 
     && {
-      transition: left ${GLIDE} !important;
+      transition:
+        left ${GLIDE},
+        transform ${GLIDE},
+        opacity 0.2s ${({ $waiting }) => ($waiting ? '0.6s' : '0s')} !important;
     }
   }
 
@@ -122,16 +135,18 @@ function EvaluationBar({
   // The side at the bottom of the board.
   orientation: Side
 }) {
-  const chance = evaluation ? winPercent(evaluation) : 50
+  // Stays where it was until the engine has something to say, rather than
+  // swinging to the middle and back on every move.
+  const [last, setLast] = useState(evaluation)
+  if (evaluation && evaluation !== last) setLast(evaluation)
+  const shown = evaluation ?? last
+
+  const chance = shown ? winPercent(shown) : 50
   // A decided game fills the rail.
-  const white = evaluation?.mate ? (chance > 50 ? 100 : 0) : chance
+  const white = shown?.mate ? (chance > 50 ? 100 : 0) : chance
   const share = orientation === 'white' ? white : 100 - white
-  const label = evaluation ? formatEvaluation(evaluation) : '…'
-  // The marker is kept clear of the ends, so it never hangs off the board.
-  const spots = {
-    '--share': `${share}%`,
-    '--marker': `${Math.max(7, Math.min(93, share))}%`,
-  } as CSSProperties
+  const label = shown ? formatEvaluation(shown) : '…'
+  const spots = { '--share': `${share}%` } as CSSProperties
   return (
     <Slot
       style={spots}
@@ -145,7 +160,7 @@ function EvaluationBar({
       <Rail $side={orientation === 'white' ? 'black' : 'white'}>
         <Share $side={orientation} />
       </Rail>
-      <Score>{label}</Score>
+      <Score $waiting={!evaluation}>{label}</Score>
     </Slot>
   )
 }

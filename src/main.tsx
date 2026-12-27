@@ -23,7 +23,7 @@ import Footer from './components/Footer.tsx'
 import SideBar from './components/SideBar.tsx'
 import { StyledAppLayout } from './ui/AppLayout.tsx'
 import RecapBanner from './ui/RecapBanner.tsx'
-import { recapSeasonYear } from './helpers/recap.ts'
+import { recapYear } from './helpers/recap.ts'
 import { GlobalStyle } from './styles/GlobalStyle.ts'
 import { supabase } from './services/supabase.ts'
 import { RouteError } from './ui/PageError.tsx'
@@ -91,7 +91,7 @@ function sectionDescription(section: string, username: string) {
         ? `${username}'s year in chess: games played, win rate, biggest day, longest streak and rating journey, as story cards to share.`
         : 'Your year in chess on Chess.com or Lichess: games played, win rate, biggest day, longest streak and rating journey. Free, no sign-up.'
     case 'analyse':
-      return 'Paste a PGN or open a .pgn file to replay any chess game and find its mistakes and best moves with Stockfish, free in your browser.'
+      return "Free chess game analysis with Stockfish: paste a PGN or open a .pgn file to find the blunders, the best moves and each player's accuracy. No sign-up, no daily limit."
     case 'leaderboard':
       return 'The top 100 players on Chess.com and Lichess in every time control, by country and title.'
     default:
@@ -120,7 +120,14 @@ function usePageTitle(pathname: string) {
     // The recap's front page is meant to come up in searches for a chess
     // year in review, so its title says so (as the link preview's does).
     if (section === 'recap' && !username) {
-      document.title = `Chess Recap ${recapSeasonYear() ?? new Date().getFullYear()}: your year on Chess.com and Lichess · Chess Stats`
+      document.title = `Chess Recap ${recapYear()}: your year on Chess.com and Lichess · Chess Stats`
+      return
+    }
+
+    // So is the Analyse page, for free game analysis.
+    if (section === 'analyse') {
+      document.title =
+        'Free Chess Game Analysis with Stockfish, no sign-up · Chess Stats'
       return
     }
 
@@ -246,7 +253,7 @@ const recapHomeRoute = createRoute({
   validateSearch: validatePlatformSearch,
 })
 
-// A player's year in review. `year` defaults to the current one.
+// A player's year in review. `year` defaults to the latest recap's.
 const recapRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/recap/$username',

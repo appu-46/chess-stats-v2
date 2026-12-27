@@ -19,7 +19,7 @@ import useArchiveMonths from '../hooks/useArchiveMonths'
 import useUpsertChessUser from '../hooks/useUpsertChessUser'
 import useYearActivity from '../hooks/useYearActivity'
 import { countsFor, monthsToLoad } from '../helpers/activityCalendar'
-import { recapFacts } from '../helpers/recap'
+import { recapFacts, recapYear } from '../helpers/recap'
 import { getTimeControls } from '../helpers/timeControls'
 import { platformSearch } from '../helpers/platform'
 import { gameSearch } from '../helpers/gameLink'
@@ -679,7 +679,7 @@ function Recap() {
   const year =
     Number.isInteger(requested) && requested > 2000 && requested <= thisYear
       ? requested
-      : thisYear
+      : recapYear()
 
   const months =
     profile.isPending || (platform === 'chess.com' && !archive)

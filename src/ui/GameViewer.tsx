@@ -1,12 +1,20 @@
 // Replays one game on a board: step through the moves, jump to any of
 // them, let it play, or move the pieces to try something else. Opened from a row of a game list. Loaded on
 // demand (see GameViewerModal), as it brings chess.js and the board.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react'
 import styled, { css, keyframes } from 'styled-components'
 import { createPortal } from 'react-dom'
 import { useReducedMotion } from '@mantine/hooks'
 import { Chessboard } from 'react-chessboard'
 import {
+  TbArrowBackUp,
   TbCheck,
   TbClock,
   TbCrown,
@@ -37,6 +45,7 @@ import {
   gameEnding,
   kingSquares,
 } from '../helpers/gameReplay'
+import { capturesAt, pieceJourneys } from '../helpers/pieceJourneys'
 import { isDailyGame } from '../helpers/gameFormat'
 import { PLATFORM_LABELS } from '../helpers/platform'
 import {
@@ -53,31 +62,38 @@ import {
   placeFen,
   placeMove,
   playMove,
+  settledEnding,
   stepBack,
   stepForward,
 } from '../helpers/explore'
 import useFullScreen from '../hooks/useFullScreen'
+import useCaptureFlight from '../hooks/useCaptureFlight'
 import useGameAnalysis from '../hooks/useGameAnalysis'
 import useLineAnalysis from '../hooks/useLineAnalysis'
+import { dulled } from '../styles/dulled'
 import { RESULT_COLORS, SideDot } from './GameResult'
 import JudgementIcon from './JudgementIcon'
 import PlayerTitle from './PlayerTitle'
 import PlayerHoverCard from './PlayerHoverCard'
 import AnalyseOnLichess from './AnalyseOnLichess'
 import { boardPieces } from './boardPieces'
+import CapturedPieces from './CapturedPieces'
 import EvaluationBar, { BAR_ROOM } from './EvaluationBar'
 import GameAnalysis from './GameAnalysis'
 import GameHeading from './GameHeading'
 import TriedLine from './TriedLine'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { EndReason, Replay } from '../helpers/gameReplay'
 import type { Place } from '../helpers/explore'
+import type { Journeys } from '../helpers/pieceJourneys'
 import type { TransformedGame } from '../helpers/transformGame'
 import type { Platform } from '../helpers/platform'
 
 const AUTOPLAY_MS = 900
 // How long a piece takes to glide to its square.
 const GLIDE_MS = 260
+// The same when jumping over several moves, with many on their way.
+const JUMP_MS = 450
 
 // `$large`: a page with the room for it (Analyse) gives the board more
 // space than the game popup can.
@@ -110,6 +126,8 @@ const Layout = styled.div<{
 `
 
 const BoardColumn = styled.div<{ $large?: boolean; $full?: boolean }>`
+  /* Keeps flying pieces under the popup's own header. */
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -150,12 +168,22 @@ const FullScreen = styled.div`
 `
 
 const PlayerBar = styled.div`
+  /* The same height with a clock, or what takes its place, as without. */
+  min-height: 1.8rem;
   display: flex;
   align-items: center;
   gap: 0.5rem;
   min-width: 0;
   font-size: 0.95rem;
   font-weight: 600;
+`
+
+const Who = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  ${dulled}
 `
 
 const PlayerName = styled.span`
@@ -185,6 +213,43 @@ const Clock = styled.span<{ $active: boolean }>`
     $active ? 'inset 0 0 0 1.5px var(--brand-border)' : 'none'};
 `
 
+// In the clocks' places while the visitor tries a line, which has no times.
+const OwnLine = styled.span`
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 0.85rem;
+
+  && {
+    color: var(--own-line);
+  }
+`
+
+const BackToGame = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-left: auto;
+  flex-shrink: 0;
+  height: 1.8rem;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: var(--own-line);
+
+  && {
+    color: light-dark(#fff, #2b1f05);
+  }
+
+  &:hover,
+  &:focus-visible {
+    filter: brightness(1.1);
+  }
+`
+
 // What the evaluation bar is placed against.
 const BoardRow = styled.div`
   position: relative;
@@ -196,12 +261,15 @@ const fadePiece = keyframes`
   }
 `
 
+// `$own`: framed, as it shows a line of the visitor's and not the game.
 // `$marked`: squares carrying a mark, whose pieces fade to let it show.
-const BoardFrame = styled.div<{ $marked: Array<string> }>`
+const BoardFrame = styled.div<{ $own: boolean; $marked: Array<string> }>`
   position: relative;
   border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+  box-shadow:
+    0 0 0 ${({ $own }) => ($own ? '3px' : '0')} var(--own-line),
+    0 6px 24px rgba(0, 0, 0, 0.18);
 
   /* A moving piece. The global "* { transition: ... !important }" theme
      rule replaces the board's own transition, which made pieces jump; this
@@ -220,13 +288,36 @@ const BoardFrame = styled.div<{ $marked: Array<string> }>`
     $marked.map(
       (square) => css`
         [data-square='${square}'] [data-piece] svg {
-          animation: ${fadePiece} 0.25s ease-out ${GLIDE_MS}ms both;
+          animation: ${fadePiece} 0.25s ease-out var(--landing) both;
         }
       `,
     )}
 
   /* Stops the page scrolling or zooming when the board is touched. */
   touch-action: manipulation;
+`
+
+// A jump over several moves: each piece glides from where it was, wherever
+// the moves in between took it. A capture is the same, for one move.
+const arrive = keyframes`
+  from {
+    transform: translate(var(--from-x), var(--from-y));
+  }
+`
+
+const Jumping = styled.div<{ $arrivals: Array<Arrival> }>`
+  ${({ $arrivals }) =>
+    $arrivals.map(
+      ({ square, x, y }) => css`
+        [data-square='${square}'] [data-piece] {
+          --from-x: ${x * 100}%;
+          --from-y: ${y * 100}%;
+          position: relative;
+          z-index: 10;
+          animation: ${arrive} var(--landing) cubic-bezier(0.3, 0.7, 0.25, 1);
+        }
+      `,
+    )}
 `
 
 // Over the board. A layer of its own, as a size container would hold a
@@ -275,7 +366,7 @@ const SquareMark = styled.span<{
   font-weight: 800;
   line-height: 1;
   /* Once the last piece has landed. */
-  animation: ${popMark} 0.25s ease-out ${GLIDE_MS}ms backwards;
+  animation: ${popMark} 0.25s ease-out var(--landing) backwards;
 
   && {
     color: ${({ $ink }) => $ink ?? 'white'};
@@ -356,6 +447,7 @@ const Side = styled.div`
 // Fills the space beside the board on wide screens; a fixed-height strip
 // under it on phones.
 const MoveList = styled.ol`
+  ${dulled}
   flex: 1 1 0;
   min-height: 7rem;
   margin: 0;
@@ -435,6 +527,7 @@ const SiteLink = styled.a`
 
 // The last row of the panel, set off by a line, its actions sharing it.
 const Links = styled.div`
+  ${dulled}
   display: flex;
   gap: 0.5rem;
   padding-top: 0.5rem;
@@ -542,6 +635,27 @@ function cellOf(square: string, orientation: 'white' | 'black') {
     : { column: 7 - file, row: rank - 1 }
 }
 
+// A piece on its way to a square, from so many squares across and down the
+// board as shown.
+interface Arrival {
+  square: string
+  x: number
+  y: number
+}
+
+function arrivals(
+  { moved }: Journeys,
+  orientation: 'white' | 'black',
+): Array<Arrival> {
+  return moved.map(({ from, to }) => {
+    const start = cellOf(from, orientation)
+    const end = cellOf(to, orientation)
+    return { square: to, x: start.column - end.column, y: start.row - end.row }
+  })
+}
+
+type NextPlace = Place | ((place: Place) => Place)
+
 function squareTint(color: string) {
   return { background: `color-mix(in srgb, ${color} 85%, transparent)` }
 }
@@ -626,16 +740,57 @@ function GameViewer({
   )
   // Where the board is: how many moves into the game (0 is the start), and
   // the visitor's own line from there, if they're trying one.
-  const [place, setPlace] = useState<Place>({ ply: 0, line: null })
+  const reducedMotion = useReducedMotion()
+  // `journeys`: how the pieces got there, for captures and jumps over
+  // several moves.
+  const [{ place, journeys, jumps }, travel] = useReducer(
+    (
+      now: { place: Place; journeys: Journeys | null; jumps: number },
+      { next, dropped }: { next: NextPlace; dropped: boolean },
+    ) => {
+      const to = typeof next === 'function' ? next(now.place) : next
+      const travelled = replay && pieceJourneys(replay, now.place, to)
+      // Already where it was dropped, so only what it took still moves.
+      if (travelled && dropped) travelled.moved = []
+      return {
+        place: to,
+        journeys: travelled,
+        jumps: now.jumps + (travelled ? 1 : 0),
+      }
+    },
+    { place: { ply: 0, line: null }, journeys: null, jumps: 0 },
+  )
+  // `dropped`: the piece was dragged there by hand.
+  const setPlace = useCallback(
+    (next: NextPlace, dropped = false) => travel({ next, dropped }),
+    [],
+  )
   const { ply, line } = place
   const fen = replay ? placeFen(replay, place) : ''
   // In the visitor's line, past the point where it leaves the game.
   const trying = Boolean(line && line.at > 0)
+  // How the visitor's line ends the game, when it does.
+  const ownEnding = useMemo(
+    () => (trying ? settledEnding(fen) : null),
+    [trying, fen],
+  )
   // The last position whose piece has arrived; the arrow waits for it.
   const [landedFen, setLandedFen] = useState(fen)
+  const landing = journeys && journeys.distance > 1 ? JUMP_MS : GLIDE_MS
+  // Struck as the other piece gets there; at once by a dropped one, or in a
+  // jump, where there's no telling which comes first.
+  const hitAt =
+    journeys?.distance === 1 && journeys.moved.length ? landing * 0.45 : 0
+  const boardArea = useCaptureFlight(reducedMotion ? null : journeys, {
+    hitAt,
+    landing,
+  })
+  const captures = useMemo(
+    () => (replay ? capturesAt(replay, place) : null),
+    [replay, place],
+  )
   // The square of the piece picked by a click or a drag.
   const [picked, setPicked] = useState<string | null>(null)
-  const reducedMotion = useReducedMotion()
   const { full, toggle: toggleFull } = useFullScreen(onFullChange)
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(readMuted)
@@ -655,13 +810,13 @@ function GameViewer({
       AUTOPLAY_MS,
     )
     return () => clearTimeout(timer)
-  }, [playing, ply, total])
+  }, [playing, ply, total, setPlace])
 
   useEffect(() => {
     setPicked(null)
-    const timer = setTimeout(() => setLandedFen(fen), GLIDE_MS + 40)
+    const timer = setTimeout(() => setLandedFen(fen), landing + 40)
     return () => clearTimeout(timer)
-  }, [fen])
+  }, [fen, landing])
 
   // A sound for each move shown, as on the chess sites: the move's own
   // (capture, check, castling...), and a chime on reaching the end.
@@ -673,14 +828,17 @@ function GameViewer({
     const move = replay && placeMove(replay, place)
     if (muted || !move) return
     playSound(soundFor(move.san))
-    const ended = place.line ? move.san.endsWith('#') : place.ply === total
+    const ended = place.line?.at ? ownEnding : place.ply === total
     if (ended) setTimeout(() => playSound('end'), 250)
-  }, [fen, place, muted, replay, total])
+  }, [fen, place, muted, replay, total, ownEnding])
 
-  const goTo = useCallback((next: Place) => {
-    setPlaying(false)
-    setPlace(next)
-  }, [])
+  const goTo = useCallback(
+    (next: Place, dropped = false) => {
+      setPlaying(false)
+      setPlace(next, dropped)
+    },
+    [setPlace],
+  )
 
   // Arrow keys step, Home/End jump, Space plays, as on the chess sites;
   // M mutes, F fills the screen.
@@ -724,7 +882,7 @@ function GameViewer({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [place, total, goTo, toggleFull])
+  }, [place, total, goTo, setPlace, toggleFull])
 
   // Keep the current move in view by scrolling the list itself.
   // scrollIntoView would also scroll the popup, and on a short phone that
@@ -824,7 +982,7 @@ function GameViewer({
   }
 
   // Plays moves on the board, as far as they're legal; false if none was.
-  function play(moves: Array<string>): boolean {
+  function play(moves: Array<string>, dropped = false): boolean {
     if (!replay) return false
     let next = place
     for (const move of moves) {
@@ -833,7 +991,7 @@ function GameViewer({
       next = after
     }
     if (next === place) return false
-    goTo(next)
+    goTo(next, dropped)
     return true
   }
 
@@ -854,24 +1012,42 @@ function GameViewer({
     const rating = side === 'white' ? game.WhiteElo : game.BlackElo
     return (
       <PlayerBar>
-        <SideDot $side={side} title={side === 'white' ? 'White' : 'Black'} />
-        <PlayerTitle name={name} platform={platform} />
-        <PlayerName>
-          {platform ? (
-            <PlayerHoverCard
-              username={name}
-              platform={platform}
-              timeClass={game.time_class}
-              gameRating={rating ? Number(rating) : null}
-              onOpen={onClose}
-              fallback={name}
-            />
+        <Who>
+          <SideDot $side={side} title={side === 'white' ? 'White' : 'Black'} />
+          <PlayerTitle name={name} platform={platform} />
+          <PlayerName>
+            {platform ? (
+              <PlayerHoverCard
+                username={name}
+                platform={platform}
+                timeClass={game.time_class}
+                gameRating={rating ? Number(rating) : null}
+                onOpen={onClose}
+                fallback={name}
+              />
+            ) : (
+              name
+            )}
+          </PlayerName>
+          <Muted>{rating}</Muted>
+        </Who>
+        {captures && (
+          <CapturedPieces
+            side={side}
+            captured={captures[side]}
+            lead={side === 'white' ? captures.lead : -captures.lead}
+          />
+        )}
+        {line &&
+          (side === orientation ? (
+            <BackToGame type="button" onClick={() => step(ply)}>
+              <TbArrowBackUp size={16} aria-hidden />
+              Back to game
+            </BackToGame>
           ) : (
-            name
-          )}
-        </PlayerName>
-        <Muted>{rating}</Muted>
-        {clock && (
+            <OwnLine>Your line</OwnLine>
+          ))}
+        {clock && !line && (
           <Clock $active={!atEnd && toMove === side}>
             {formatClock(clock)}
           </Clock>
@@ -882,14 +1058,18 @@ function GameViewer({
 
   const top = orientation === 'white' ? 'black' : 'white'
 
-  // The final position marks the kings: green for the winner, red for the
+  // Pieces still on their way.
+  const jumping = landedFen !== fen && !reducedMotion ? journeys : null
+
+  // The final position, of the game or of the visitor's line, marks the
+  // kings: green for the winner, red for the
   // loser, blue-grey for a draw, each with how it ended.
   // An unfinished game ("*") has no result to mark.
   const finished = ['1-0', '0-1', '1/2-1/2'].includes(game.Result)
   const ending =
     atEnd && finished
       ? gameEnding(game.Result, game.Termination, replay.finalPosition)
-      : null
+      : ownEnding
   const kings = ending && current ? kingSquares(current.fen) : null
   const kingMarks =
     ending && kings
@@ -932,80 +1112,97 @@ function GameViewer({
       : null
 
   const viewer = (
-    <Layout $large={large} $full={full} $bar={analysing}>
-      <BoardColumn $large={large} $full={full}>
+    <Layout
+      $large={large}
+      $full={full}
+      $bar={analysing}
+      data-own-line={trying || undefined}
+    >
+      <BoardColumn ref={boardArea} $large={large} $full={full}>
         {playerBar(top)}
         <BoardRow>
           <BoardFrame
+            $own={trying}
+            style={
+              {
+                '--landing': `${landing}ms`,
+              } as CSSProperties
+            }
             $marked={[
               ...(moveMark ? [moveMark.square] : []),
               ...kingMarks.map((mark) => mark.square),
             ]}
           >
-            <Chessboard
-              options={{
-                id: 'game-viewer',
-                position: fen,
-                boardOrientation: orientation,
-                canDragPiece: ({ piece }) => ownPiece(piece.pieceType),
-                onPieceDrag: ({ square }) => {
-                  setPlaying(false)
-                  setPicked(square)
-                },
-                onPieceDragCancel: () => setPicked(null),
-                onPieceDrop: ({ sourceSquare, targetSquare }) => {
-                  setPicked(null)
-                  return targetSquare !== null && targetSquare !== sourceSquare
-                    ? play([sourceSquare + targetSquare])
-                    : false
-                },
-                onSquareClick: ({ square, piece }) =>
-                  clickSquare(square, piece?.pieceType),
-                allowDrawingArrows: false,
-                arrows: bestMove
-                  ? [
-                      {
-                        startSquare: bestMove.slice(0, 2),
-                        endSquare: bestMove.slice(2, 4),
-                        color: ARROW_COLOR,
-                      },
-                    ]
-                  : [],
-                animationDurationInMs: GLIDE_MS,
-                showAnimations: !reducedMotion,
-                pieces: boardPieces,
-                darkSquareStyle: { backgroundColor: DARK_SQUARE },
-                lightSquareStyle: { backgroundColor: LIGHT_SQUARE },
-                darkSquareNotationStyle: { color: '#eafff5' },
-                lightSquareNotationStyle: { color: '#174536' },
-                alphaNotationStyle: { ...NOTATION, bottom: 2, right: 4 },
-                numericNotationStyle: { ...NOTATION, top: 2, left: 3 },
-                squareStyles: {
-                  ...(current && {
-                    [current.from]: LAST_MOVE_STYLE,
-                    [current.to]: LAST_MOVE_STYLE,
-                  }),
-                  ...(moveMark && {
-                    [moveMark.square]: squareTint(moveMark.color),
-                  }),
-                  // After the last move's highlight, so a king that just
-                  // moved still shows its result colour.
-                  ...Object.fromEntries(
-                    kingMarks.map((mark) => [
-                      mark.square,
-                      squareTint(mark.color),
-                    ]),
-                  ),
-                  ...Object.fromEntries(
-                    targets.map(({ to, capture }) => [
-                      to,
-                      { background: capture ? TARGET_RING : TARGET_DOT },
-                    ]),
-                  ),
-                  ...(picked && { [picked]: PICKED_STYLE }),
-                },
-              }}
-            />
+            <Jumping $arrivals={jumping ? arrivals(jumping, orientation) : []}>
+              <Chessboard
+                // A fresh board for each jump, or it would guess at the pieces'
+                // ways itself.
+                key={jumps}
+                options={{
+                  id: 'game-viewer',
+                  position: fen,
+                  boardOrientation: orientation,
+                  canDragPiece: ({ piece }) => ownPiece(piece.pieceType),
+                  onPieceDrag: ({ square }) => {
+                    setPlaying(false)
+                    setPicked(square)
+                  },
+                  onPieceDragCancel: () => setPicked(null),
+                  onPieceDrop: ({ sourceSquare, targetSquare }) => {
+                    setPicked(null)
+                    return targetSquare !== null &&
+                      targetSquare !== sourceSquare
+                      ? play([sourceSquare + targetSquare], true)
+                      : false
+                  },
+                  onSquareClick: ({ square, piece }) =>
+                    clickSquare(square, piece?.pieceType),
+                  allowDrawingArrows: false,
+                  arrows: bestMove
+                    ? [
+                        {
+                          startSquare: bestMove.slice(0, 2),
+                          endSquare: bestMove.slice(2, 4),
+                          color: ARROW_COLOR,
+                        },
+                      ]
+                    : [],
+                  animationDurationInMs: GLIDE_MS,
+                  showAnimations: !reducedMotion,
+                  pieces: boardPieces,
+                  darkSquareStyle: { backgroundColor: DARK_SQUARE },
+                  lightSquareStyle: { backgroundColor: LIGHT_SQUARE },
+                  darkSquareNotationStyle: { color: '#eafff5' },
+                  lightSquareNotationStyle: { color: '#174536' },
+                  alphaNotationStyle: { ...NOTATION, bottom: 2, right: 4 },
+                  numericNotationStyle: { ...NOTATION, top: 2, left: 3 },
+                  squareStyles: {
+                    ...(current && {
+                      [current.from]: LAST_MOVE_STYLE,
+                      [current.to]: LAST_MOVE_STYLE,
+                    }),
+                    ...(moveMark && {
+                      [moveMark.square]: squareTint(moveMark.color),
+                    }),
+                    // After the last move's highlight, so a king that just
+                    // moved still shows its result colour.
+                    ...Object.fromEntries(
+                      kingMarks.map((mark) => [
+                        mark.square,
+                        squareTint(mark.color),
+                      ]),
+                    ),
+                    ...Object.fromEntries(
+                      targets.map(({ to, capture }) => [
+                        to,
+                        { background: capture ? TARGET_RING : TARGET_DOT },
+                      ]),
+                    ),
+                    ...(picked && { [picked]: PICKED_STYLE }),
+                  },
+                }}
+              />
+            </Jumping>
             <Marks>
               {moveMark && (
                 <SquareMark
@@ -1132,9 +1329,11 @@ function GameViewer({
           judgements={judgements}
           status={analysis.status}
           ply={ply}
+          away={trying}
           shown={shownNote}
           players={{ white: game.whitePlayer, black: game.blackPlayer }}
           platform={platform}
+          tall={full}
           onStart={() => void analysis.start()}
           onStop={analysis.stop}
           onPick={step}
@@ -1145,7 +1344,6 @@ function GameViewer({
           line={line}
           startFen={placeFen(replay, { ply, line: null })}
           onPick={(at) => line && goTo({ ply, line: { ...line, at } })}
-          onLeave={() => step(ply)}
         />
 
         <MoveList ref={moveList} aria-label="Moves">
