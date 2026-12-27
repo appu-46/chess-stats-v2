@@ -23,6 +23,7 @@ export const GlobalStyle = createGlobalStyle`
     --brand-ring: rgba(52, 163, 126, 0.35);
     --brand-ring-faint: rgba(52, 163, 126, 0.12);
     --on-brand: #f0fff9;              /* text on brand fills */
+    --own-line: light-dark(#a87514, #f0c75e); /* the visitor's own line in the game viewer */
   }
 
   @media (max-width: 768px) {

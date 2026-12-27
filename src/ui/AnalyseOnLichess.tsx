@@ -14,9 +14,11 @@ import {
   rememberImport,
   rememberedImport,
 } from '../helpers/lichessAnalysis'
+import { dulled } from '../styles/dulled'
 import type { BoardSide } from '../helpers/lichessAnalysis'
 
 const Wrapper = styled.div`
+  ${dulled}
   display: flex;
   flex-direction: column;
   gap: 0.35rem;

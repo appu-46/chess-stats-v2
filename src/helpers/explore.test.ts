@@ -4,6 +4,7 @@ import {
   legalTargets,
   placeFen,
   playMove,
+  settledEnding,
   settledPosition,
   stepBack,
   stepForward,
@@ -92,6 +93,22 @@ it('lists where a piece can go', () => {
     to: 'c6',
     capture: true,
   })
+})
+
+it('knows how a settled position ends the game', () => {
+  const mate = buildReplay('1. f3 e5 2. g4 Qh4#').moves[3].fen
+  expect(settledEnding(mate)).toEqual({ winner: 'black', reason: 'checkmate' })
+  expect(settledEnding('7k/5Q2/8/8/8/8/8/K7 b - - 0 1')).toEqual({
+    winner: null,
+    reason: 'stalemate',
+  })
+  expect(settledEnding('7k/8/8/8/8/8/8/K7 w - - 0 1')?.reason).toBe(
+    'insufficientMaterial',
+  )
+  expect(settledEnding('7k/7p/8/8/8/8/8/K6R w - - 100 90')?.reason).toBe(
+    'fiftyMoves',
+  )
+  expect(settledEnding(replay.startFen)).toBeNull()
 })
 
 it('knows a settled position', () => {

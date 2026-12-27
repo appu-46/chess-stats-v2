@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
+  analysePreview,
   comparePreview,
   injectPreview,
   isPreviewBot,
@@ -80,6 +81,7 @@ describe('link previews', () => {
   })
 
   it('describes the recap page and a player recap', () => {
+    expect(analysePreview().title).toMatch(/^Free Chess Game Analysis/)
     expect(recapHubPreview(2026).title).toBe(
       'Chess Recap 2026: your year on Chess.com and Lichess · Chess Stats',
     )

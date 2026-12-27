@@ -2,6 +2,7 @@
 // title and description. See ../lib/preview.ts. People's browsers get the page
 // untouched, and any failure falls back to the page as it is.
 import {
+  analysePreview,
   comparePreview,
   injectPreview,
   isPreviewBot,
@@ -83,14 +84,14 @@ async function previewFor(url: URL): Promise<Preview | null> {
   }
   if (section === 'leaderboard') return leaderboardPreview(search)
 
-  // A recap is for the year asked for, else the one in season (in early
-  // January, the year just ended), else the current one.
+  if (section === 'analyse') return analysePreview()
+
+  // A recap is for the year asked for, else this year's from December on
+  // and last year's until then (as recapYear in src/helpers/recap.ts).
   const now = new Date()
-  const seasonYear =
-    now.getMonth() === 0 && now.getDate() <= 15
-      ? now.getFullYear() - 1
-      : now.getFullYear()
-  const year = Number(search.get('year')) || seasonYear
+  const latestYear =
+    now.getMonth() === 11 ? now.getFullYear() : now.getFullYear() - 1
+  const year = Number(search.get('year')) || latestYear
   if (section === 'recap' && !param) return recapHubPreview(year)
   if (!param) return null
 
@@ -133,6 +134,7 @@ export const config = {
     '/games/*',
     '/compare',
     '/leaderboard',
+    '/analyse',
     '/recap',
     '/recap/*',
   ],

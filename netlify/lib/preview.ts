@@ -88,6 +88,15 @@ export function leaderboardPreview(search: URLSearchParams): Preview {
   }
 }
 
+// For searches like "free chess game analysis".
+export function analysePreview(): Preview {
+  return {
+    title: `Free Chess Game Analysis with Stockfish, no sign-up · ${SITE}`,
+    description:
+      "Paste a PGN or open a .pgn file to find the blunders, the best moves and each player's accuracy. Runs in your browser: no sign-up, no daily limit.",
+  }
+}
+
 // The recap's front page: made for the searches people run every
 // December ("chess recap 2026", "chess.com year in review").
 export function recapHubPreview(year: number): Preview {

@@ -4,7 +4,7 @@
 import { Chess } from 'chess.js'
 import type { Square } from 'chess.js'
 import type { Evaluation } from './engineAnalysis'
-import type { Replay, ReplayMove } from './gameReplay'
+import type { GameEnding, Replay, ReplayMove } from './gameReplay'
 
 export interface Line {
   moves: Array<ReplayMove>
@@ -109,21 +109,27 @@ export function atLastMove(total: number, { ply, line }: Place): boolean {
   return line ? line.at === line.moves.length : ply >= total
 }
 
-// The evaluation of a position the rules have already settled, which the
-// engine has nothing to say about; null while there's play left.
-export function settledPosition(fen: string): Evaluation | null {
+// How the game would end in this position, by the rules alone; null while
+// there's play left.
+export function settledEnding(fen: string): GameEnding | null {
   const chess = new Chess(fen)
   if (chess.isCheckmate())
     return {
-      cp: 0,
-      mate: { winner: chess.turn() === 'w' ? 'black' : 'white', moves: 0 },
-      line: [],
+      winner: chess.turn() === 'w' ? 'black' : 'white',
+      reason: 'checkmate',
     }
-  if (
-    chess.isStalemate() ||
-    chess.isInsufficientMaterial() ||
-    chess.isDrawByFiftyMoves()
-  )
-    return { cp: 0, mate: null, line: [] }
+  if (chess.isStalemate()) return { winner: null, reason: 'stalemate' }
+  if (chess.isInsufficientMaterial())
+    return { winner: null, reason: 'insufficientMaterial' }
+  if (chess.isDrawByFiftyMoves()) return { winner: null, reason: 'fiftyMoves' }
   return null
+}
+
+// The evaluation of a position the rules have already settled, which the
+// engine has nothing to say about; null while there's play left.
+export function settledPosition(fen: string): Evaluation | null {
+  const ending = settledEnding(fen)
+  if (!ending) return null
+  const { winner } = ending
+  return { cp: 0, mate: winner && { winner, moves: 0 }, line: [] }
 }

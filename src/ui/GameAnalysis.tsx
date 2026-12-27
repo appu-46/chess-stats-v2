@@ -4,22 +4,21 @@
 import { useMemo } from 'react'
 import styled from 'styled-components'
 import { Tooltip } from '@mantine/core'
-import { TbCpu, TbPlayerStopFilled } from 'react-icons/tb'
-import {
-  JUDGEMENTS,
-  nextMarked,
-  reportGame,
-  winPercent,
-} from '../helpers/engineAnalysis'
+import { TbCpu, TbX } from 'react-icons/tb'
+import { JUDGEMENTS, nextMarked, reportGame } from '../helpers/engineAnalysis'
+import { dulled } from '../styles/dulled'
 import { SideDot } from './GameResult'
+import EvaluationGraph from './EvaluationGraph'
 import JudgementIcon from './JudgementIcon'
 import PlayerTitle from './PlayerTitle'
 import PositionNote from './PositionNote'
-import type { ComponentProps, MouseEvent } from 'react'
+import type { ComponentProps } from 'react'
 import type { Evaluation, Judgement, Side } from '../helpers/engineAnalysis'
 import type { AnalysisStatus } from '../hooks/useGameAnalysis'
 import type { Replay } from '../helpers/gameReplay'
 import type { Platform } from '../helpers/platform'
+
+const RED = 'light-dark(#b91c1c, #fca5a5)'
 
 const StartButton = styled.button`
   display: flex;
@@ -62,21 +61,11 @@ const Row = styled.div`
   gap: 0.75rem;
 `
 
-const Progress = styled.div`
-  flex: 1;
-  min-width: 0;
-  height: 0.4rem;
-  border-radius: 999px;
-  overflow: hidden;
-  background: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.12));
-
-  & > div {
-    height: 100%;
-    background: var(--brand-fill);
-  }
+const Percent = styled.span`
+  font-variant-numeric: tabular-nums;
 `
 
-const StopButton = styled.button`
+const CancelButton = styled.button`
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -88,58 +77,18 @@ const StopButton = styled.button`
   font: inherit;
   font-weight: 600;
 
+  && {
+    color: ${RED};
+  }
+
   &:hover,
   &:focus-visible {
-    background: light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.08));
+    background: color-mix(in srgb, ${RED} 16%, transparent);
   }
-`
-
-// The game as a line around an even middle: above it White is better, below
-// it Black. The marker and dots sit on top as plain elements, since the
-// drawing is stretched to fit and would squash them.
-const Graph = styled.div`
-  position: relative;
-  height: 4.5rem;
-  border-radius: 10px;
-  overflow: hidden;
-  cursor: pointer;
-  background: light-dark(rgba(52, 163, 126, 0.09), rgba(110, 231, 183, 0.06));
-
-  svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-`
-
-const Playhead = styled.div`
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  margin-left: -1px;
-  border-radius: 1px;
-  background: light-dark(var(--brand), var(--brand-soft));
-  box-shadow: 0 0 10px var(--brand-glow-strong);
-  pointer-events: none;
-
-  /* Outranks the global "* { transition: ... !important }" rule. */
-  && {
-    transition: left 0.3s cubic-bezier(0.22, 1, 0.36, 1) !important;
-  }
-`
-
-const Spot = styled.i<{ $color: string }>`
-  position: absolute;
-  width: 0.45rem;
-  height: 0.45rem;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  background: ${({ $color }) => $color};
-  pointer-events: none;
 `
 
 const Cards = styled.div`
+  ${dulled}
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
@@ -232,7 +181,7 @@ const Count = styled.button<{ $color: string }>`
 
 const Problem = styled.span`
   && {
-    color: light-dark(#b91c1c, #fca5a5);
+    color: ${RED};
   }
 `
 
@@ -252,9 +201,11 @@ function GameAnalysis({
   judgements,
   status,
   ply,
+  away,
   shown,
   players,
   platform,
+  tall,
   onStart,
   onStop,
   onPick,
@@ -267,11 +218,15 @@ function GameAnalysis({
   judgements: Array<Judgement | null>
   status: AnalysisStatus
   ply: number
+  // The board shows a line of the visitor's, not the game.
+  away: boolean
   // The position on the board, which may be in a line of the visitor's.
   shown: Omit<ComponentProps<typeof PositionNote>, 'onPlay'>
   players: Record<Side, string>
   // Where the players' titles are looked up; null for a pasted game.
   platform: Platform | null
+  // A taller graph, where there's room for it.
+  tall: boolean
   onStart: () => void
   onStop: () => void
   // Shows the position after this many moves.
@@ -279,7 +234,10 @@ function GameAnalysis({
   // Plays moves ("e2e4") from the position on the board.
   onPlay: (moves: Array<string>) => void
 }) {
-  const total = replay.moves.length
+  // Of the start position and the one after each move.
+  const percent = Math.floor(
+    (evaluations.length / (replay.moves.length + 1)) * 100,
+  )
   const report = useMemo(
     () => (status === 'done' ? reportGame(replay.moves, evaluations) : null),
     [status, replay, evaluations],
@@ -306,95 +264,37 @@ function GameAnalysis({
     )
   }
 
-  // The drawing is one unit wide per move and 100 high, stretched to fit.
-  // Never quite touches the edges, where the line would be cut in half.
-  const height = (entry: Evaluation) => 4 + (100 - winPercent(entry)) * 0.92
-  const line = evaluations
-    .map((entry, index) => `${index},${height(entry)}`)
-    .join(' L')
-  const reached = evaluations.length - 1
-
-  function pick(event: MouseEvent<HTMLElement>) {
-    const box = event.currentTarget.getBoundingClientRect()
-    onPick(Math.round(((event.clientX - box.left) / box.width) * total))
-  }
-
   return (
     <Wrapper aria-label="Computer analysis">
+      <EvaluationGraph
+        replay={replay}
+        evaluations={evaluations}
+        judgements={judgements}
+        ply={ply}
+        away={away}
+        running={status === 'running'}
+        tall={tall}
+        onPick={onPick}
+      />
+
+      {/* Where the players' cards go once it's done. */}
       {status === 'running' && (
         <Row>
-          <span>{evaluations.length ? 'Analysing…' : 'Starting engine…'}</span>
-          <Progress
+          <Percent
             role="progressbar"
             aria-label="Analysis progress"
-            aria-valuenow={evaluations.length}
+            aria-valuenow={percent}
             aria-valuemin={0}
-            aria-valuemax={total + 1}
+            aria-valuemax={100}
           >
-            <div
-              style={{ width: `${(evaluations.length / (total + 1)) * 100}%` }}
-            />
-          </Progress>
-          <StopButton type="button" onClick={onStop}>
-            <TbPlayerStopFilled size={13} aria-hidden />
-            Stop
-          </StopButton>
+            {evaluations.length ? `Analysing… ${percent}%` : 'Starting engine…'}
+          </Percent>
+          <CancelButton type="button" onClick={onStop}>
+            <TbX size={15} aria-hidden />
+            Cancel
+          </CancelButton>
         </Row>
       )}
-
-      {/* A shortcut for the mouse; the moves below do the same by keyboard. */}
-      <Graph
-        onClick={pick}
-        role="img"
-        aria-label="Evaluation through the game: the higher, the better for White"
-      >
-        <svg viewBox={`0 0 ${total} 100`} preserveAspectRatio="none">
-          <defs>
-            <linearGradient
-              id="analysis-tide"
-              gradientUnits="userSpaceOnUse"
-              x1="0"
-              y1="0"
-              x2="0"
-              y2="100"
-            >
-              <stop offset="0" stopColor="#6ee7b7" stopOpacity="0.75" />
-              <stop offset="0.5" stopColor="#6ee7b7" stopOpacity="0.12" />
-              <stop offset="0.5" stopColor="#7f9cc9" stopOpacity="0.12" />
-              <stop offset="1" stopColor="#7f9cc9" stopOpacity="0.75" />
-            </linearGradient>
-          </defs>
-          {reached >= 0 && (
-            <>
-              <path
-                d={`M0,50 L${line} L${reached},50 Z`}
-                fill="url(#analysis-tide)"
-              />
-              <path
-                d={`M${line}`}
-                fill="none"
-                stroke="#34a37e"
-                strokeWidth={2}
-                strokeLinejoin="round"
-                vectorEffect="non-scaling-stroke"
-              />
-            </>
-          )}
-        </svg>
-        {judgements.map((entry, index) =>
-          entry && entry !== 'inaccuracy' ? (
-            <Spot
-              key={index}
-              $color={JUDGEMENTS[entry].color}
-              style={{
-                left: `${((index + 1) / total) * 100}%`,
-                top: `${height(evaluations[index + 1])}%`,
-              }}
-            />
-          ) : null,
-        )}
-        <Playhead style={{ left: `${(ply / total) * 100}%` }} />
-      </Graph>
 
       {report && (
         <Cards>
