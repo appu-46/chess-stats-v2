@@ -4,8 +4,10 @@
 // game here, while the link still opens it on the site in a new tab.
 // The pages bring their own header cells (filters, and sorts on the Games
 // page) inside GameTableHeader.
+import { useSyncExternalStore } from 'react'
 import styled from 'styled-components'
 import { TbPlayerPlay } from 'react-icons/tb'
+import { keptReport, onAnalysed } from '../helpers/analysedGames'
 import { formatTimeControl, shortTermination } from '../helpers/gameFormat'
 import {
   RESULT_COLORS,
@@ -18,20 +20,19 @@ import {
   UpsetTag,
   ratingGap,
 } from './GameResult'
+import { AccuracyRing, AnalysedStamp } from './AnalysedMark'
 import { listHeaderStyles } from './listHeaderStyles'
 import { opensViewer } from './GameViewerModal'
 import type { ReactNode } from 'react'
 import type { Result } from './GameResult'
 import type { TransformedGame } from '../helpers/transformGame'
 
-const COLUMNS =
-  '7rem minmax(0, 1.4fr) minmax(0, 1.6fr) 5.5rem 5rem 5.5rem 1.5rem'
+const COLUMNS = '7rem minmax(0, 1.4fr) minmax(0, 1.6fr) 5.5rem 5rem 5.5rem 5rem'
 // Mid widths: narrower numeric columns so names and openings keep room.
 const COLUMNS_MID =
-  '6.5rem minmax(0, 1.5fr) minmax(0, 1.3fr) 4.75rem 4.75rem 5rem 1rem'
+  '6.5rem minmax(0, 1.5fr) minmax(0, 1.3fr) 4.25rem 4.5rem 4.5rem 2.75rem'
 
-// Result, Opponent, Opening, Time, Moves, the date column, and an empty
-// cell over the replay icon. Phones have no header: their rows fold the
+// Result, Opponent, Opening, Time, Moves, the date column, and Accuracy. Phones have no header: their rows fold the
 // columns into lines.
 export const GameTableHeader = styled.div`
   display: grid;
@@ -108,6 +109,20 @@ export const HeaderCell = styled.span`
   min-width: 0;
 `
 
+// Over the rings of the games that have been analysed. Where the column is
+// at its narrowest the rings speak for themselves.
+const AccuracyLabel = styled(HeaderCell)`
+  justify-content: flex-end;
+
+  @media (max-width: 1100px) {
+    visibility: hidden;
+  }
+`
+
+export function AccuracyHeader() {
+  return <AccuracyLabel>Accuracy</AccuracyLabel>
+}
+
 export const ShowMore = styled.button`
   display: block;
   width: 100%;
@@ -139,7 +154,8 @@ export const EmptyFilter = styled.p`
   opacity: 0.6;
 `
 
-const Row = styled.a<{ $result: Result }>`
+const Row = styled.a<{ $result: Result; $analysed: boolean }>`
+  position: relative;
   display: grid;
   grid-template-columns: ${COLUMNS};
   align-items: center;
@@ -166,7 +182,8 @@ const Row = styled.a<{ $result: Result }>`
   }
 
   @media (max-width: 768px) {
-    grid-template-columns: 5.5rem minmax(0, 1fr) 1.25rem;
+    grid-template-columns: 5.5rem minmax(0, 1fr) ${({ $analysed }) =>
+        $analysed ? '3.25rem' : '1.25rem'};
     grid-template-areas:
       'result opponent open'
       'result meta open';
@@ -346,6 +363,9 @@ function GameTableRow({
   // Older links hold games saved before this was worked out.
   const change = game.ratingChange ?? null
   const variation = openingVariation(game)
+  const report = useSyncExternalStore(onAnalysed, () => keptReport(game.moves))
+  const own = report?.[isWhite ? 'white' : 'black']
+  const accuracy = own?.accuracy ?? null
 
   return (
     <Row
@@ -353,10 +373,11 @@ function GameTableRow({
       target="_blank"
       rel="noopener noreferrer"
       $result={result}
+      $analysed={accuracy !== null}
       onClick={(event) => {
         if (opensViewer(event)) onOpen(game)
       }}
-      aria-label={`${RESULT_LABELS[result]} against ${opponent}, ${reason.toLowerCase()}, ${game.moveCount} moves${isUpset ? ', an upset' : ''}. Replay the game.`}
+      aria-label={`${RESULT_LABELS[result]} against ${opponent}, ${reason.toLowerCase()}, ${game.moveCount} moves${isUpset ? ', an upset' : ''}${accuracy === null ? '' : `, analysed, ${Math.round(accuracy)}% accuracy`}. Replay the game.`}
     >
       <RowResultPill $result={result}>
         <span>
@@ -418,7 +439,14 @@ function GameTableRow({
         {game.opening && <Ellipsis>{game.opening}</Ellipsis>}
       </MobileMeta>
 
-      <OpenIcon size={15} aria-hidden />
+      {own && accuracy !== null ? (
+        <>
+          <AnalysedStamp counts={own.counts} />
+          <AccuracyRing accuracy={accuracy} />
+        </>
+      ) : (
+        <OpenIcon size={15} aria-hidden />
+      )}
     </Row>
   )
 }

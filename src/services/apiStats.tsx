@@ -1,3 +1,5 @@
+import type { ChessComTournament } from '../helpers/tournaments'
+
 export const API_URL = `https://api.chess.com/pub/player/`
 
 // Every per-player request. chess.com also answers 404 when it fails
@@ -26,6 +28,14 @@ export function apiStats(username: string) {
 
 export function apiProfile(username: string) {
   return chessComFetch(username, 'profile')
+}
+
+// The tournaments a player has finished, in no particular order.
+export async function apiTournaments(
+  username: string,
+): Promise<Array<ChessComTournament>> {
+  const data = await chessComFetch(`${username}/tournaments`, 'tournaments')
+  return data.finished ?? []
 }
 
 export async function apiGames(username: string, year: string, month: string) {

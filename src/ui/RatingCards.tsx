@@ -1,77 +1,61 @@
+// The profile's ratings and results: a card for each time control, with the
+// rating now, how the games went, the best rating (which opens the game it
+// was reached in) and how many games there were.
 import styled from 'styled-components'
-import { useParams } from '@tanstack/react-router'
 import { FaGamepad } from 'react-icons/fa'
 import { FaCrown } from 'react-icons/fa6'
-import { IoStatsChart } from 'react-icons/io5'
-import useStats from '../hooks/useStats'
-import useProfile from '../hooks/useProfile'
-import Spinner from '../ui/Spinner'
+import { FiExternalLink } from 'react-icons/fi'
 import { RecordPercentageCalc } from '../helpers/RecordPercentageCalc'
-import PieGraph from '../ui/PieGraph'
-import StatsBlock from '../ui/StatsBlock'
-import usePlatform from '../hooks/usePlatform'
 import { getTimeControls } from '../helpers/timeControls'
-import PageHeader from '../ui/PageHeader'
-import PageError from '../ui/PageError'
+import PieGraph from './PieGraph'
+import StatsBlock from './StatsBlock'
+import type { Platform } from '../helpers/platform'
+import type { PlayerStats } from '../helpers/normalizePlayer'
 
-// As wide as the card grid and centred, so the header starts at the
-// cards' left edge whether they sit two or four across.
-const StyledContainer = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  width: fit-content;
-  max-width: 100%;
-  margin: 0 auto;
-`
-const MetaColumns = styled.div`
-  display: flex;
-  flex-direction: column;
-`
-
-// Cards have a fixed, compact width (the donut + legend need ~21rem) and
-// sit centred instead of stretching across the page. Four cards are a grid:
-// 4 across only where they fit, 2x2 otherwise (never 3 + a lone card). Any
-// other count (1-3, or 5 on lichess) is a centred row that wraps.
 const CARD_WIDTH = '23rem'
 
-const StyledStats = styled.div<{ $count: number }>`
+const Room = styled.div`
+  container-type: inline-size;
+`
+
+// Four cards are a grid: 4 across where the donut and its legend fit, else
+// 2x2 (never 3 + a lone card). Three or five (lichess) go three to a row, and
+// one or two keep to their own width. By the room there is, as the sidebar
+// takes some.
+const Cards = styled.div<{ $count: number }>`
   display: ${({ $count }) => ($count === 4 ? 'grid' : 'flex')};
-  grid-template-columns: repeat(4, ${CARD_WIDTH});
+  grid-template-columns: minmax(0, 1fr);
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 1.5rem;
-  padding: 1rem 2rem;
+  gap: 1.25rem;
 
   & > * {
-    flex: 0 1 ${CARD_WIDTH};
+    flex: ${({ $count }) =>
+      $count <= 2 ? `0 1 ${CARD_WIDTH}` : '1 1 max(19rem, 30%)'};
+    min-width: 0;
   }
 
-  @media (max-width: 1780px) {
-    grid-template-columns: repeat(2, ${CARD_WIDTH});
+  @container (min-width: 40rem) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  @media (max-width: 1000px) {
-    grid-template-columns: minmax(0, ${CARD_WIDTH});
+  @container (min-width: 77rem) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   @media (max-width: 768px) {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 0.5rem 0;
+    gap: 1rem;
 
     & > * {
       flex-basis: 100%;
     }
   }
 `
-// Same side padding as the cards below, so the header lines up with them.
-const HeaderSlot = styled.div`
-  padding: 0.5rem 2rem 0;
 
-  @media (max-width: 768px) {
-    padding: 0.5rem 0 0;
-  }
+const MetaColumns = styled.div`
+  display: flex;
+  flex-direction: column;
 `
+
 const Title = styled.h2`
   font-size: 28px;
   text-align: center;
@@ -93,7 +77,7 @@ const LegendLabel = styled.div<{ $color: string }>`
   align-items: center;
   gap: 0.4rem;
   font-size: 0.8rem;
-  opacity: 0.65;
+  opacity: 0.85;
 
   &::before {
     content: '';
@@ -103,14 +87,15 @@ const LegendLabel = styled.div<{ $color: string }>`
     background: ${({ $color }) => $color};
   }
 `
+// Quieter than the win rate in the donut, which comes first.
 const LegendPct = styled.div`
-  font-size: 1.15rem;
-  font-weight: 700;
+  font-size: 1rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 `
 const LegendCount = styled.div`
   font-size: 0.75rem;
-  opacity: 0.5;
+  opacity: 0.7;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 `
@@ -125,7 +110,7 @@ const Divider = styled.div`
 `
 const StatTitle = styled.div`
   font-size: 0.85rem;
-  opacity: 0.6;
+  opacity: 0.8;
 `
 
 const StatValue = styled.div`
@@ -158,6 +143,11 @@ const Piesection = styled.div`
   align-items: center;
   justify-content: center;
   gap: 1.25rem;
+
+  /* The donut and its legend are wider than the narrowest phones' cards. */
+  @media (max-width: 360px) {
+    zoom: 0.85;
+  }
 `
 const Badge = styled.div`
   display: flex;
@@ -170,40 +160,34 @@ const Statfooter = styled.div`
   gap: 1rem;
 `
 
-function Stats() {
-  const { username } = useParams({ from: '/stats/$username' })
-  const platform = usePlatform()
-  const {
-    data: stats,
-    isPending: isFetchingStats,
-    error: errorStats,
-  } = useStats(username, platform)
-  const { data: profile, isPending: isFetchingProfile } = useProfile(
-    username,
-    platform,
-  )
+const PeakLink = styled.a`
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: inherit;
+  text-decoration: none;
 
-  if (errorStats) return <PageError error={errorStats} />
-  if (isFetchingStats || isFetchingProfile) return <Spinner size="large" />
+  &:hover,
+  &:focus-visible {
+    text-decoration: underline;
+  }
+`
 
+function RatingCards({
+  stats,
+  platform,
+}: {
+  stats: PlayerStats | undefined
+  platform: Platform
+}) {
   const timeControls = getTimeControls(platform)
-  const cardCount = timeControls.filter(
+  const count = timeControls.filter(
     ({ timeClass }) => stats?.[timeClass],
   ).length
 
   return (
-    <StyledContainer>
-      <HeaderSlot>
-        <PageHeader
-          icon={IoStatsChart}
-          section="Stats"
-          username={username}
-          platform={platform}
-          profile={profile}
-          subtitle="Ratings and results by time control"
-        />
-      </HeaderSlot>
-      <StyledStats $count={cardCount}>
+    <Room>
+      <Cards $count={count}>
         {timeControls.map(({ timeClass, label, color, icon: Icon }) => {
           const stat = stats?.[timeClass]
           if (!stat) return null
@@ -211,15 +195,7 @@ function Stats() {
           const record = RecordPercentageCalc(stat.record)
 
           return (
-            <StatsBlock
-              key={timeClass}
-              style={{
-                border: `2px solid ${color}`,
-                // borderBottom: `2px solid ${color}`,
-                background: `linear-gradient(183deg,${color}45 0%,transparent 4%)`,
-                boxShadow: `0 2px 12px rgba(0, 0, 0, 0.08)`,
-              }}
-            >
+            <StatsBlock key={timeClass}>
               <TitleBadge>
                 <Icon size={32} color={color} />
                 <Title>{label}</Title>
@@ -264,7 +240,21 @@ function Stats() {
                   <FaCrown size={20} style={{ opacity: 0.7 }} />
                   <MetaColumns>
                     <StatTitle>Best rating</StatTitle>
-                    <StatValue>{stat.best?.rating ?? '—'}</StatValue>
+                    <StatValue>
+                      {stat.best?.gameUrl ? (
+                        <PeakLink
+                          href={stat.best.gameUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Open the game it was reached in"
+                        >
+                          {stat.best.rating}
+                          <FiExternalLink size={13} aria-hidden />
+                        </PeakLink>
+                      ) : (
+                        (stat.best?.rating ?? '—')
+                      )}
+                    </StatValue>
                   </MetaColumns>
                 </Badge>
                 <Badge>
@@ -280,9 +270,9 @@ function Stats() {
             </StatsBlock>
           )
         })}
-      </StyledStats>
-    </StyledContainer>
+      </Cards>
+    </Room>
   )
 }
 
-export default Stats
+export default RatingCards

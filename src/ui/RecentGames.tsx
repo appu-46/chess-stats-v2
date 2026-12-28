@@ -14,6 +14,7 @@ import { formatAgoShort, formatDate } from '../helpers/DateFormat'
 import { Pulse } from './DashboardSkeleton'
 import FilterMenu from './FilterMenu'
 import GameTableRow, {
+  AccuracyHeader,
   ClearFilters,
   EmptyFilter,
   GameTableBody,
@@ -139,7 +140,7 @@ function RecentGames({
         ))}
         <HeaderCell>Moves</HeaderCell>
         <HeaderCell>Played</HeaderCell>
-        <span />
+        <AccuracyHeader />
       </GameTableHeader>
       <GameTableBody>
         {shown.length === 0 && (

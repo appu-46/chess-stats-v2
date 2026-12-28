@@ -32,7 +32,7 @@ const BULLET: TimeControlConfig = {
   icon: GiBulletBill,
 }
 
-// Order matters: it's the tab order on Dashboard/Stats/Profile and the
+// Order matters: it's the tab order on Dashboard/Profile and the
 // fixed series order (and therefore color assignment) on multi-series charts.
 export const TIME_CONTROLS: Record<Platform, Array<TimeControlConfig>> = {
   'chess.com': [

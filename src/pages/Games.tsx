@@ -37,6 +37,7 @@ import { gameId } from '../helpers/gameLink'
 import GameViewerModal from '../ui/GameViewerModal'
 import FilterMenu, { filterLabel } from '../ui/FilterMenu'
 import GameTableRow, {
+  AccuracyHeader,
   ClearFilters,
   EmptyFilter,
   GameTableHeader,
@@ -1150,7 +1151,7 @@ function GameList({
           </HeaderCell>
           {sortHeader('moves', 'Moves')}
           {sortHeader('date', year && !grouped ? 'Played' : 'Ended')}
-          <span />
+          <AccuracyHeader />
         </GameTableHeader>
         <GamesList>
           {shown.length === 0 && (

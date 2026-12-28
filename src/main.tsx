@@ -58,7 +58,6 @@ supabase.auth.onAuthStateChange((event) => {
 })
 
 const SECTION_TITLES: Record<string, string> = {
-  stats: 'Stats',
   profile: 'Profile',
   dashboard: 'Dashboard',
   games: 'Games',
@@ -77,9 +76,7 @@ function sectionDescription(section: string, username: string) {
   const who = username || 'any player'
   switch (section) {
     case 'profile':
-      return `${who}'s ratings, peak ratings and recent games on Chess.com or Lichess. Free, no sign-up.`
-    case 'stats':
-      return `${who}'s win, loss and draw record in every time control.`
+      return `${who}'s ratings, peak ratings, win, draw and loss record and recent games on Chess.com or Lichess. Free, no sign-up.`
     case 'dashboard':
       return `${who}'s rating over time, openings, streaks and results by colour.`
     case 'games':
@@ -187,11 +184,14 @@ const indexRoute = createRoute({
   },
 })
 
+// The stats used to have a page of their own; they're on the profile now.
 const statRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/stats/$username',
-  component: lazyRouteComponent(() => import('./pages/Stats.tsx')),
   validateSearch: validatePlatformSearch,
+  beforeLoad: ({ params, search }) => {
+    throw redirect({ to: '/profile/$username', params, search, replace: true })
+  },
 })
 
 const profileRoute = createRoute({
