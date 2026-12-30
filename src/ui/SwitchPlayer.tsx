@@ -18,7 +18,6 @@ import type { Platform } from '../helpers/platform'
 
 const PLAYER_PAGES = [
   '/profile/$username',
-  '/stats/$username',
   '/dashboard/$username',
   '/games/$username',
 ] as const

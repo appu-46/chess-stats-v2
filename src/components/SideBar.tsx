@@ -19,7 +19,6 @@ import { RiLoginBoxFill, RiLogoutBoxRFill } from 'react-icons/ri'
 // The original sidebar icons.
 import { TiHome } from 'react-icons/ti'
 import { CgProfile } from 'react-icons/cg'
-import { IoStatsChart } from 'react-icons/io5'
 import { FaChartArea, FaEdit, FaUserCircle } from 'react-icons/fa'
 import { MdFavorite, MdGames } from 'react-icons/md'
 import { Drawer, Tooltip, UnstyledButton } from '@mantine/core'
@@ -194,12 +193,6 @@ function SideBar() {
       label: 'Profile',
       icon: CgProfile,
       to: '/profile/$username',
-    },
-    {
-      section: 'stats',
-      label: 'Stats',
-      icon: IoStatsChart,
-      to: '/stats/$username',
     },
     {
       section: 'dashboard',

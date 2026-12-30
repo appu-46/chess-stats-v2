@@ -2,22 +2,12 @@
 // evaluations as they come so the viewer fills in while it works.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { startEngine } from '../services/engine'
+import { keepAnalysis, keptEvaluations } from '../helpers/analysedGames'
 import type { Engine } from '../services/engine'
 import type { Evaluation } from '../helpers/engineAnalysis'
 import type { Replay } from '../helpers/gameReplay'
 
 export type AnalysisStatus = 'idle' | 'running' | 'done' | 'error'
-
-// Games already analysed, so reopening one shows it at once. Kept until the
-// page is reloaded, by the game's moves.
-const finished = new Map<string, Array<Evaluation>>()
-const MAX_KEPT = 50
-
-function keep(key: string, evaluations: Array<Evaluation>) {
-  finished.set(key, evaluations)
-  const oldest = finished.keys().next().value
-  if (finished.size > MAX_KEPT && oldest !== undefined) finished.delete(oldest)
-}
 
 // The final position when the rules have settled it; the engine only sees
 // the board, so it can't know about a repetition.
@@ -39,13 +29,15 @@ function settledEnding(replay: Replay): Evaluation | null {
 
 // `key` identifies the game: its moves as the site gave them.
 function useGameAnalysis(replay: Replay | null, key: string) {
+  const kept = () =>
+    replay ? keptEvaluations(key, replay.moves.length + 1) : undefined
   // The start position's evaluation, then one after each move, as far as
   // the engine has got.
   const [evaluations, setEvaluations] = useState<Array<Evaluation>>(
-    () => finished.get(key) ?? [],
+    () => kept() ?? [],
   )
   const [status, setStatus] = useState<AnalysisStatus>(() =>
-    finished.has(key) ? 'done' : 'idle',
+    kept() ? 'done' : 'idle',
   )
   const running = useRef<AbortController | null>(null)
 
@@ -75,7 +67,7 @@ function useGameAnalysis(replay: Replay | null, key: string) {
         if (controller.signal.aborted) return
         setEvaluations([...results])
       }
-      keep(key, results)
+      keepAnalysis(key, replay, results)
       setStatus('done')
     } catch (error) {
       if (controller.signal.aborted) return

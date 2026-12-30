@@ -104,7 +104,7 @@ interface PieGraphProps {
     | undefined
 }
 
-const SIZE = 180
+const SIZE = 164
 
 export default function PieGraph({ record }: PieGraphProps) {
   if (!record) return <text> No Data available </text>
@@ -134,7 +134,7 @@ export default function PieGraph({ record }: PieGraphProps) {
             cy="50%"
             // Thin ring with rounded, separated segments, read clockwise
             // from 12 o'clock.
-            innerRadius={SIZE / 2 - 16}
+            innerRadius={SIZE / 2 - 13}
             outerRadius={SIZE / 2 - 4}
             startAngle={90}
             endAngle={-270}
@@ -182,7 +182,7 @@ export default function PieGraph({ record }: PieGraphProps) {
             fontWeight: 600,
             letterSpacing: '0.08em',
             textTransform: 'uppercase',
-            opacity: 0.55,
+            opacity: 0.8,
           }}
         >
           Win rate

@@ -7,6 +7,7 @@ import { MdDateRange } from 'react-icons/md'
 import { FiExternalLink } from 'react-icons/fi'
 import { HiUserGroup } from 'react-icons/hi'
 import { CgProfile } from 'react-icons/cg'
+import { TbChevronDown } from 'react-icons/tb'
 import { Link, useParams } from '@tanstack/react-router'
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
@@ -19,9 +20,11 @@ import { formatDate, formatDay, formatLastActive } from '../helpers/DateFormat'
 import useStats from '../hooks/useStats'
 import { upsertChessUser } from '../services/apiUser'
 import usePlatform from '../hooks/usePlatform'
-import { getTimeControls } from '../helpers/timeControls'
 import { PLATFORM_LABELS, platformSearch } from '../helpers/platform'
+import RatingCards from '../ui/RatingCards'
 import RecentGames from '../ui/RecentGames'
+import Tournaments from '../ui/Tournaments'
+import useTournaments from '../hooks/useTournaments'
 import { PageEyebrow } from '../ui/PageHeader'
 import ProfileActions from '../ui/ProfileActions'
 import SwitchPlayer from '../ui/SwitchPlayer'
@@ -29,29 +32,25 @@ import PageError from '../ui/PageError'
 import CountryFlag from '../ui/CountryFlag'
 import { brandModalStyles } from '../ui/modalStyles'
 import type { ReactNode } from 'react'
+import type { Platform } from '../helpers/platform'
 // ── Layout ──────────────────────────────────────────────────────────
-// Two columns of equal height: identity + peak ratings on the left, a
-// compact details list on the right.
+// Everything full width, one under the other: who the player is, then
+// their ratings, tournaments and games.
 const PageWrapper = styled.div`
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem);
-  align-items: stretch;
-  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.75rem;
   padding: 0.5rem 2rem 1.5rem;
-
-  @media (max-width: 1024px) {
-    grid-template-columns: minmax(0, 1fr);
-  }
 
   @media (max-width: 768px) {
     padding: 1rem;
-    gap: 1rem;
+    gap: 1.5rem;
   }
 `
 
 const Panel = styled.div`
   background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
   border-radius: 16px;
   padding: 1.75rem;
 
@@ -61,7 +60,7 @@ const Panel = styled.div`
 
   [data-mantine-color-scheme='light'] & {
     background: rgba(255, 255, 255, 0.5);
-    border: 1px solid rgba(0, 0, 0, 0.1);
+    border: 1.5px solid rgba(0, 0, 0, 0.22);
     box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
   }
 `
@@ -69,7 +68,7 @@ const Panel = styled.div`
 const ProfileCard = styled(Panel)`
   display: flex;
   flex-direction: column;
-  gap: 1.75rem;
+  gap: 1.4rem;
 `
 
 const SectionHeading = styled.h3`
@@ -78,33 +77,18 @@ const SectionHeading = styled.h3`
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  opacity: 0.55;
+  opacity: 0.8;
 `
 
-// "<icon> PROFILE" above both cards. The identity card below already is
+// "<icon> PROFILE" above the cards. The identity card below already is
 // the player header, so this page takes only the eyebrow.
 const EyebrowRow = styled.div`
-  grid-column: 1 / -1;
-  margin-bottom: -0.5rem;
+  margin-bottom: -0.75rem;
 `
 
-// Full width under both cards.
-const RecentGamesPanel = styled(Panel)`
-  grid-column: 1 / -1;
+const WidePanel = styled(Panel)`
   padding-top: 1.4rem;
   padding-bottom: 1.4rem;
-`
-
-const SectionHeader = styled.div`
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 0.85rem;
-
-  ${SectionHeading} {
-    margin: 0;
-  }
 `
 
 const SeeAll = styled.span`
@@ -311,14 +295,14 @@ const SubLine = styled.div`
 `
 
 const Muted = styled.span`
-  opacity: 0.6;
+  opacity: 0.8;
 `
 
 const Country = styled.span`
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  opacity: 0.8;
+  opacity: 0.9;
 
   img {
     width: 20px;
@@ -327,199 +311,179 @@ const Country = styled.span`
   }
 `
 
-// ── Peak ratings ────────────────────────────────────────────────────
-
-// One column per time control so the cards always fill the row (no empty
-// slot after the last one on wide windows), dropping to two columns where
-// that would make them too narrow. With only one or two time controls
-// (common on lichess) the columns are capped so the cards don't stretch
-// into wide slabs.
-const PeakGrid = styled.div<{ $count: number }>`
-  display: grid;
-  grid-template-columns: ${({ $count }) =>
-    $count <= 2
-      ? `repeat(${$count}, minmax(0, 18rem))`
-      : `repeat(${$count}, minmax(0, 1fr))`};
-  gap: 0.85rem;
-
-  @media (max-width: 1280px) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  @media (max-width: 768px) {
-    gap: 0.65rem;
-  }
-`
-
-const PeakCard = styled.a<{ $accent: string }>`
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  padding: 1.15rem 1.2rem 1rem;
-  border-radius: 14px;
-
-  @media (max-width: 768px) {
-    padding: 0.95rem 0.9rem 0.85rem;
-  }
-
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(255, 255, 255, 0.03);
-  color: inherit;
-  text-decoration: none;
-  transition:
-    transform 0.2s ease,
-    border-color 0.2s ease;
-
-  /* Time-control accent: a thin bar along the top edge. */
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto;
-    height: 3px;
-    background: ${({ $accent }) => $accent};
-    opacity: 0.85;
-  }
-
-  &:hover {
-    transform: translateY(-2px);
-    border-color: color-mix(
-      in srgb,
-      ${({ $accent }) => $accent} 45%,
-      transparent
-    );
-  }
-
-  [data-mantine-color-scheme='light'] & {
-    border: 1px solid rgba(0, 0, 0, 0.08);
-    background: rgba(255, 255, 255, 0.6);
-  }
-`
-
-const PeakLabel = styled.div`
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.85rem;
-  font-weight: 600;
-  opacity: 0.8;
-`
-
-const PeakRating = styled.div`
-  font-size: 2.6rem;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-
-  @media (max-width: 768px) {
-    font-size: 2rem;
-  }
-`
-
-const PeakFooter = styled.div`
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-
-  /* Two-up cards on phones are too narrow for both side by side. */
-  @media (max-width: 768px) {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.35rem;
-  }
-`
-
-const GapPill = styled.span<{ $atPeak: boolean }>`
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  font-weight: 600;
-  color: ${({ $atPeak }) => ($atPeak ? '#22c55e' : 'inherit')};
-  background: ${({ $atPeak }) =>
-    $atPeak ? 'rgba(34, 197, 94, 0.14)' : 'rgba(255, 255, 255, 0.07)'};
-  opacity: ${({ $atPeak }) => ($atPeak ? 1 : 0.75)};
-
-  [data-mantine-color-scheme='light'] & {
-    background: ${({ $atPeak }) =>
-      $atPeak ? 'rgba(34, 197, 94, 0.14)' : 'rgba(0, 0, 0, 0.06)'};
-  }
-`
-
-const PeakNote = styled.p`
+const RatingsNote = styled.p`
   margin: 0;
   font-size: 0.9rem;
   opacity: 0.6;
 `
 
-// ── Details panel ───────────────────────────────────────────────────
+// ── Recent games ────────────────────────────────────────────────────
 
-const DetailList = styled.dl`
-  margin: 0;
+// On the page itself rather than in a box: most of the time it's one line.
+const GamesHeader = styled.div`
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+
+  ${SectionHeading} {
+    margin: 0 auto 0 0;
+  }
 `
 
-const DetailRow = styled.div`
-  display: flex;
+const ShowGames = styled.button`
+  display: inline-flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  padding: 0 1rem;
+  border-radius: 999px;
+  border: 1px solid light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.12));
+  background: light-dark(rgba(0, 0, 0, 0.03), rgba(255, 255, 255, 0.04));
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
 
-  &:first-child {
-    padding-top: 0.2rem;
+  &:hover {
+    background: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.08));
   }
 
-  &:last-child {
-    border-bottom: none;
-    padding-bottom: 0;
+  /* Under the heading and the link, easy to tap. */
+  @media (max-width: 768px) {
+    order: 1;
+    width: 100%;
+    min-height: 2.75rem;
+  }
+`
+
+const GamesList = styled.div`
+  margin-top: 1rem;
+`
+
+// The games are only fetched once they're asked for.
+function GamesOnDemand({
+  username,
+  platform,
+}: {
+  username: string
+  platform: Platform
+}) {
+  const [asked, setAsked] = useState(false)
+  return (
+    <section aria-label="Recent games">
+      <GamesHeader>
+        <SectionHeading>Recent games</SectionHeading>
+        {!asked && (
+          <ShowGames type="button" onClick={() => setAsked(true)}>
+            <TbChevronDown size={16} aria-hidden />
+            Show recent games
+          </ShowGames>
+        )}
+        <SeeAll>
+          <Link
+            to="/games/$username"
+            params={{ username }}
+            search={{
+              year: undefined,
+              month: undefined,
+              day: undefined,
+              ...platformSearch(platform),
+            }}
+          >
+            See all games →
+          </Link>
+        </SeeAll>
+      </GamesHeader>
+      {asked && (
+        <GamesList>
+          <RecentGames username={username} platform={platform} />
+        </GamesList>
+      )}
+    </section>
+  )
+}
+
+// ── Details ─────────────────────────────────────────────────────────
+
+// A strip along the bottom of the player's card.
+const DetailList = styled.dl`
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  margin: 0;
+  padding-top: 1.3rem;
+  border-top: 1px solid
+    light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.08));
+
+  /* Not enough room for six in a row: three to a row, in line. */
+  @media (max-width: 1200px) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  [data-mantine-color-scheme='light'] & {
-    border-bottom-color: rgba(0, 0, 0, 0.07);
+  @media (max-width: 768px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 0.75rem;
+  }
+`
+
+const Detail = styled.div`
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.7rem;
+  min-width: 0;
+
+  @media (max-width: 360px) {
+    display: block;
   }
 `
 
 const DetailIcon = styled.span<{ $accent: string }>`
-  flex-shrink: 0;
-  width: 1.7rem;
-  height: 1.7rem;
+  grid-row: span 2;
+  width: 2.1rem;
+  height: 2.1rem;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
+  border-radius: 9px;
   color: ${({ $accent }) => $accent};
   background: color-mix(in srgb, ${({ $accent }) => $accent} 14%, transparent);
+
+  /* The narrowest phones have no width to spare for it. */
+  @media (max-width: 360px) {
+    display: none;
+  }
 `
 
 const DetailLabel = styled.dt`
-  flex: 1;
-  font-size: 0.85rem;
-  opacity: 0.6;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  opacity: 0.8;
   white-space: nowrap;
 `
 
 const DetailValue = styled.dd`
+  grid-column: 2;
   margin: 0;
   min-width: 0;
-  text-align: right;
   font-size: 0.95rem;
   font-weight: 600;
+  line-height: 1.3;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 
   a {
-    color: inherit;
-    text-decoration: none;
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
+    color: inherit;
+    text-decoration: none;
   }
 
   a:hover {
@@ -588,6 +552,7 @@ function Profile() {
     isPending: isFetchingStats,
     error: errorStats,
   } = useStats(username, platform)
+  const tournaments = useTournaments(username, platform)
 
   useEffect(() => {
     if (!profile) return
@@ -596,7 +561,7 @@ function Profile() {
   }, [profile?.platform, profile?.playerId])
 
   // Without the profile there's no page; without the stats (chess.com's
-  // /stats fails for some accounts) only the peak ratings are missing.
+  // /stats fails for some accounts) only the ratings are missing.
   if (errorProfile) return <PageError error={errorProfile} />
 
   if (isFetchingProfile || isFetchingStats) return <Spinner />
@@ -686,7 +651,12 @@ function Profile() {
       accent: '#a855f7',
       value: streamUrl ? (
         <a href={streamUrl} target="_blank" rel="noopener noreferrer">
-          {streamUrl.replace(/^https?:\/\/(www\.)?/, '')}
+          {
+            /* The icon says Twitch already. */ streamUrl.replace(
+              /^https?:\/\/(www\.)?(twitch\.tv\/)?/,
+              '',
+            )
+          }
           <FiExternalLink size={12} />
         </a>
       ) : null,
@@ -694,11 +664,7 @@ function Profile() {
     },
   ]
 
-  const timeControls = getTimeControls(platform)
   const handle = profile?.username ?? username
-  const peakCount = timeControls.filter(
-    ({ timeClass }) => stats?.[timeClass]?.best,
-  ).length
 
   return (
     <PageWrapper>
@@ -801,88 +767,48 @@ function Profile() {
           )}
         </Identity>
 
-        <section>
-          <SectionHeading>Peak ratings</SectionHeading>
-          {errorStats && (
-            <PeakNote>
-              {PLATFORM_LABELS[platform]} didn't return this player's ratings
-              right now.
-            </PeakNote>
-          )}
-          <PeakGrid $count={peakCount}>
-            {timeControls.map(({ timeClass, label, color, icon: Icon }) => {
-              const stat = stats?.[timeClass]
-              if (!stat?.best) return null
-              const gap =
-                stat.current != null ? stat.best.rating - stat.current : null
-              return (
-                <PeakCard
-                  key={timeClass}
-                  $accent={color}
-                  href={stat.best.gameUrl ?? undefined}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <PeakLabel>
-                    <Icon size={16} color={color} />
-                    {label}
-                  </PeakLabel>
-                  <PeakRating>{stat.best.rating}</PeakRating>
-                  {stat.current != null && gap != null && (
-                    <PeakFooter>
-                      <Muted>Current {stat.current}</Muted>
-                      <GapPill $atPeak={gap <= 0}>
-                        {gap <= 0 ? 'At peak' : `−${gap}`}
-                      </GapPill>
-                    </PeakFooter>
-                  )}
-                </PeakCard>
-              )
-            })}
-          </PeakGrid>
-        </section>
-      </ProfileCard>
-
-      <Panel>
-        <SectionHeading>Details</SectionHeading>
-        <DetailList>
+        <DetailList aria-label="Details">
           {details
             .filter((detail) => detail.show)
             .map((detail) => (
-              <DetailRow key={detail.label}>
+              <Detail key={detail.label}>
                 <DetailIcon $accent={detail.accent}>{detail.icon}</DetailIcon>
                 <DetailLabel>{detail.label}</DetailLabel>
                 <DetailValue title={detail.title}>{detail.value}</DetailValue>
-              </DetailRow>
+              </Detail>
             ))}
         </DetailList>
-      </Panel>
+      </ProfileCard>
 
-      <RecentGamesPanel as="section">
-        <SectionHeader>
-          <SectionHeading>Recent games</SectionHeading>
-          <SeeAll>
-            <Link
-              to="/games/$username"
-              params={{ username }}
-              search={{
-                year: undefined,
-                month: undefined,
-                day: undefined,
-                ...platformSearch(platform),
-              }}
-            >
-              See all games →
-            </Link>
-          </SeeAll>
-        </SectionHeader>
-        <RecentGames
-          // A new player starts with no filters.
-          key={`${platform}:${username}`}
-          username={username}
-          platform={platform}
-        />
-      </RecentGamesPanel>
+      <section aria-label="Ratings and results">
+        <SectionHeading>Ratings and results</SectionHeading>
+        {errorStats && (
+          <RatingsNote>
+            {PLATFORM_LABELS[platform]} didn't return this player's ratings
+            right now.
+          </RatingsNote>
+        )}
+        <RatingCards stats={stats} platform={platform} />
+      </section>
+
+      {/* Most players have never finished one. */}
+      {tournaments && (
+        <WidePanel as="section">
+          <SectionHeading>Tournaments</SectionHeading>
+          <Tournaments
+            // A new player starts on the first list again.
+            key={`${platform}:${username}`}
+            record={tournaments}
+          />
+        </WidePanel>
+      )}
+
+      <GamesOnDemand
+        // A new player starts with them put away again.
+        key={`${platform}:${username}`}
+        username={username}
+        platform={platform}
+      />
     </PageWrapper>
   )
 }
