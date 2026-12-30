@@ -150,6 +150,23 @@ function isBrilliant(
   return materialOffered(fen, move) >= (mates ? 3 : 2)
 }
 
+// Whether a move called brilliant still is after a longer look. Two moves
+// about as good as each other can swap places between looks, so it gets the
+// leeway of the engine's own choice: only a real flaw takes the mark away.
+export function staysBrilliant(
+  before: Evaluation,
+  after: Evaluation,
+  move: Pick<ReplayMove, 'from' | 'to' | 'color'>,
+  fen: string,
+): boolean {
+  return isBrilliant(
+    { ...before, line: [move.from + move.to] },
+    after,
+    move,
+    fen,
+  )
+}
+
 // null for a move that was fine. `fen` is the position it was played in;
 // without it, no move is found brilliant.
 export function judgeMove(

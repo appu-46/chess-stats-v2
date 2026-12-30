@@ -74,6 +74,7 @@ import useLineAnalysis from '../hooks/useLineAnalysis'
 import { dulled } from '../styles/dulled'
 import { RESULT_COLORS, SideDot } from './GameResult'
 import JudgementIcon from './JudgementIcon'
+import BrilliantMark, { BRILLIANT_SQUARE, WAVE_MS } from './BrilliantMark'
 import PlayerTitle from './PlayerTitle'
 import PlayerHoverCard from './PlayerHoverCard'
 import AnalyseOnLichess from './AnalyseOnLichess'
@@ -91,6 +92,8 @@ import type { TransformedGame } from '../helpers/transformGame'
 import type { Platform } from '../helpers/platform'
 
 const AUTOPLAY_MS = 900
+// How much longer it stays on a brilliant move, for its wave and bulb.
+const BRILLIANT_PAUSE_MS = WAVE_MS + 700
 // How long a piece takes to glide to its square.
 const GLIDE_MS = 260
 // The same when jumping over several moves, with many on their way.
@@ -866,6 +869,15 @@ function GameViewer({
   const activeMove = useRef<HTMLButtonElement>(null)
   const moveList = useRef<HTMLOListElement>(null)
 
+  // The brilliant moves of the game whose wave has been seen: it comes once
+  // for each while the game is open. Never in the visitor's own line, whose
+  // moves don't get the longer look that makes sure of them.
+  const celebrated = useRef(new Set<number>())
+  const onCelebrated = useCallback(() => {
+    celebrated.current.add(ply)
+  }, [ply])
+  const onBrilliant = !reducedMotion && judgements[ply - 1] === 'brilliant'
+
   useEffect(() => {
     if (!playing) return
     if (ply >= total) {
@@ -874,10 +886,10 @@ function GameViewer({
     }
     const timer = setTimeout(
       () => setPlace({ ply: ply + 1, line: null }),
-      AUTOPLAY_MS,
+      AUTOPLAY_MS + (onBrilliant ? BRILLIANT_PAUSE_MS : 0),
     )
     return () => clearTimeout(timer)
-  }, [playing, ply, total, setPlace])
+  }, [playing, ply, total, setPlace, onBrilliant])
 
   useEffect(() => {
     setPicked(null)
@@ -1251,7 +1263,10 @@ function GameViewer({
                       [current.to]: LAST_MOVE_STYLE,
                     }),
                     ...(moveMark && {
-                      [moveMark.square]: markTint(moveMark.color),
+                      [moveMark.square]:
+                        moveMark.judgement === 'brilliant'
+                          ? BRILLIANT_SQUARE
+                          : markTint(moveMark.color),
                     }),
                     // After the last move's highlight, so a king that just
                     // moved still shows its result colour.
@@ -1273,7 +1288,17 @@ function GameViewer({
               />
             </Jumping>
             <Marks>
-              {moveMark && (
+              {moveMark?.judgement === 'brilliant' && (
+                <BrilliantMark
+                  key={fen}
+                  column={moveMark.column}
+                  row={moveMark.row}
+                  label={`${current?.san}: ${moveMark.label}`}
+                  celebrate={!trying && !celebrated.current.has(ply)}
+                  onCelebrated={onCelebrated}
+                />
+              )}
+              {moveMark && moveMark.judgement !== 'brilliant' && (
                 <CornerMark
                   key={fen}
                   $column={moveMark.column}

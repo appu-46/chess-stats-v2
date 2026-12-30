@@ -1,7 +1,7 @@
 import { Chess } from 'chess.js'
 import { describe, expect, it } from 'vitest'
 import { materialOffered } from './brilliant'
-import { judgeMove } from './engineAnalysis'
+import { judgeMove, staysBrilliant } from './engineAnalysis'
 import type { Evaluation } from './engineAnalysis'
 
 // What the last of these moves offered.
@@ -72,5 +72,23 @@ describe('a brilliant move', () => {
     expect(judge(300, 0)).toBe('blunder')
     expect(judge(-200, -200)).toBeNull()
     expect(judge(900, 900)).toBeNull()
+  })
+})
+
+describe('staysBrilliant', () => {
+  // 9...Nxe4 gives up a knight that a queen can take.
+  const fen =
+    'r1bq1rk1/pp1pbpp1/2n2n1p/4p3/Q3P2B/2N5/PPP2PPP/1K1R1BNR b - - 3 9'
+  const move = { from: 'f6', to: 'e4', color: 'b' } as const
+  const at = (cp: number, line: Array<string>) => ({ cp, mate: null, line })
+
+  it('holds when a move about as good comes first', () => {
+    const before = at(-10, ['g7g5'])
+    expect(staysBrilliant(before, at(20, []), move, fen)).toBe(true)
+  })
+
+  it('falls when the longer look finds a flaw', () => {
+    const before = at(-10, ['f6e4'])
+    expect(staysBrilliant(before, at(150, []), move, fen)).toBe(false)
   })
 })

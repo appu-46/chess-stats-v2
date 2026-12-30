@@ -11,15 +11,19 @@ const ENGINE_URL = '/engine/stockfish-19.0.2/stockfish-19-lite-single.js'
 // device: about 20-30 seconds for a long game.
 const DEPTH = 16
 const MOVE_TIME_MS = 400
+// A longer look, for the few positions where a wrong answer would show most.
+const CLOSE_DEPTH = 20
+const CLOSE_MOVE_TIME_MS = 1500
 
 // Starting up, once downloaded.
 const START_TIMEOUT_MS = 30_000
-// A search ends by itself after MOVE_TIME_MS; well past that it's stuck.
+// A search ends by itself in its move time; well past that it's stuck.
 const SEARCH_TIMEOUT_MS = 20_000
 
 export interface Engine {
   // One position at a time: wait for each before asking for the next.
-  evaluate: (fen: string) => Promise<Evaluation>
+  // `closely`: takes a longer look.
+  evaluate: (fen: string, closely?: boolean) => Promise<Evaluation>
   // Stops for good, once the last evaluation is in. To stop part-way,
   // abort the signal instead.
   stop: () => void
@@ -76,12 +80,14 @@ export async function startEngine(signal: AbortSignal): Promise<Engine> {
   }
 
   return {
-    async evaluate(fen) {
+    async evaluate(fen, closely = false) {
+      const depth = closely ? CLOSE_DEPTH : DEPTH
+      const time = closely ? CLOSE_MOVE_TIME_MS : MOVE_TIME_MS
       const toMove = sideToMove(fen)
       // One for each depth reached, the last being the best informed.
       const seen: Array<Evaluation> = []
       await run(
-        [`position fen ${fen}`, `go depth ${DEPTH} movetime ${MOVE_TIME_MS}`],
+        [`position fen ${fen}`, `go depth ${depth} movetime ${time}`],
         SEARCH_TIMEOUT_MS,
         (line) => {
           const evaluation = parseInfo(line, toMove)

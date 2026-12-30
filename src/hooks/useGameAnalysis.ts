@@ -2,6 +2,7 @@
 // evaluations as they come so the viewer fills in while it works.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { startEngine } from '../services/engine'
+import { judgeMove, staysBrilliant } from '../helpers/engineAnalysis'
 import { keepAnalysis, keptEvaluations } from '../helpers/analysedGames'
 import type { Engine } from '../services/engine'
 import type { Evaluation } from '../helpers/engineAnalysis'
@@ -64,6 +65,24 @@ function useGameAnalysis(replay: Replay | null, key: string) {
       for (const [index, fen] of fens.entries()) {
         const last = index === fens.length - 1
         results.push((last && ending) || (await engine.evaluate(fen)))
+        // A brilliant move is made much of, so it's only called one if a
+        // longer look finds nothing wrong with it.
+        const move = replay.moves.at(index - 1)
+        if (
+          index > 0 &&
+          move &&
+          judgeMove(
+            results[index - 1],
+            results[index],
+            move,
+            fens[index - 1],
+          ) === 'brilliant'
+        ) {
+          const before = await engine.evaluate(fens[index - 1], true)
+          const after = (last && ending) || (await engine.evaluate(fen, true))
+          if (!staysBrilliant(before, after, move, fens[index - 1]))
+            results.splice(index - 1, 2, before, after)
+        }
         if (controller.signal.aborted) return
         setEvaluations([...results])
       }
