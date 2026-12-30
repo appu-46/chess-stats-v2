@@ -141,22 +141,29 @@ const Accuracy = styled.div`
 `
 
 const Counts = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.1rem 0.2rem;
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: start;
+  gap: 0.1rem;
   /* Lines the first icon up with the text above. */
   margin-left: -0.4rem;
   font-size: 0.85rem;
   font-weight: 600;
+
+  /* Two pairs, rather than three and one left over. */
+  @media (max-width: 768px) {
+    grid-template-columns: repeat(2, auto);
+    column-gap: 0.75rem;
+  }
 `
 
 // Goes to the next of those moves on the board.
 const Count = styled.button<{ $color: string }>`
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.3rem;
   min-height: 1.75rem;
-  padding: 0 0.4rem;
+  padding: 0 0.35rem 0 0.4rem;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -185,13 +192,19 @@ const Problem = styled.span`
   }
 `
 
-const KINDS: Array<Judgement> = ['inaccuracy', 'mistake', 'blunder']
+const KINDS: Array<Judgement> = [
+  'brilliant',
+  'inaccuracy',
+  'mistake',
+  'blunder',
+]
 
 // "3 blunders: click for the next one"
 function countLabel(kind: Judgement, count: number) {
   const { label, plural } = JUDGEMENTS[kind]
   if (count === 0) return `No ${plural.toLowerCase()}`
-  if (count === 1) return `1 ${label.toLowerCase()}: click to see it`
+  if (count === 1)
+    return `1 ${label.toLowerCase()}${kind === 'brilliant' ? ' move' : ''}: click to see it`
   return `${count} ${plural.toLowerCase()}: click for the next one`
 }
 

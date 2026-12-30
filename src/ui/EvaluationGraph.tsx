@@ -157,7 +157,7 @@ const Reading = styled.div`
   padding: 0.25rem 0.6rem;
   border-radius: 8px;
   white-space: nowrap;
-  font-size: 0.78rem;
+  font-size: 0.88rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   background: light-dark(#fff, #1b3a2e);

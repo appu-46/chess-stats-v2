@@ -210,3 +210,34 @@ export function formatMoveTime(clock: string): string {
   if (m > 0) return `${m}m ${s}s`
   return `${s}s`
 }
+
+function clockSeconds(clock: string): number {
+  return clock.split(':').reduce((sum, part) => sum * 60 + Number(part), 0)
+}
+
+// How long each move of a live game took, from the clocks after them and
+// the time control ("180+2"): "2.4s", "12s", "1m 5s". null where it can't be
+// told: no clocks, an unknown time control, or time added during the game.
+export function moveTimes(
+  moves: Array<ReplayMove>,
+  timeControl: string,
+): Array<string | null> {
+  const control = /^(\d+(?:\.\d+)?)(?:\+(\d+(?:\.\d+)?))?$/.exec(timeControl)
+  if (!control) return moves.map(() => null)
+  const base = Number(control[1])
+  const increment = Number(control.at(2) ?? 0)
+  const left: Record<'w' | 'b', number | null> = { w: base, b: base }
+
+  return moves.map(({ clock, color }) => {
+    const before = left[color]
+    left[color] = clock ? clockSeconds(clock) : null
+    if (!clock || before === null) return null
+    const spent = before + increment - clockSeconds(clock)
+    // A hair under nothing is rounding, or the site making up for lag.
+    if (spent < -1) return null
+    // Tenths where the site gives them, while they matter.
+    const tenths = Math.max(0, spent).toFixed(1)
+    if (clock.includes('.') && Number(tenths) < 10) return `${tenths}s`
+    return formatMoveTime(`0:0:${Math.max(0, spent)}`)
+  })
+}

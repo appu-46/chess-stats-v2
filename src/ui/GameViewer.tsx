@@ -44,6 +44,7 @@ import {
   formatMoveTime,
   gameEnding,
   kingSquares,
+  moveTimes,
 } from '../helpers/gameReplay'
 import { capturesAt, pieceJourneys } from '../helpers/pieceJourneys'
 import { isDailyGame } from '../helpers/gameFormat'
@@ -204,8 +205,11 @@ const Muted = styled.span`
 const Clock = styled.span<{ $active: boolean }>`
   margin-left: auto;
   flex-shrink: 0;
-  padding: 0.15rem 0.5rem;
+  padding: 0.15rem 0.55rem;
   border-radius: 6px;
+  font-size: 1.15rem;
+  /* Fits the bar's height, so games with and without clocks line up. */
+  line-height: 1.3;
   font-variant-numeric: tabular-nums;
   background: light-dark(rgba(0, 0, 0, 0.07), rgba(255, 255, 255, 0.08));
   opacity: ${({ $active }) => ($active ? 1 : 0.6)};
@@ -478,10 +482,19 @@ const MoveNumber = styled.li`
 
 const MoveTime = styled.span`
   float: right;
-  font-size: 0.78rem;
+  font-size: 0.88rem;
   font-weight: 400;
   opacity: 0.6;
   font-variant-numeric: tabular-nums;
+
+  && {
+    color: inherit;
+  }
+
+  /* On the current move's fill, faint would be unreadable. */
+  [aria-current] > & {
+    opacity: 0.95;
+  }
 `
 
 // `$mark`: the colour of a move the engine marked. It colours the move, or
@@ -727,7 +740,12 @@ function GameViewer({
         .slice(1)
         .map((after, index) =>
           replay
-            ? judgeMove(evaluations[index], after, replay.moves[index])
+            ? judgeMove(
+                evaluations[index],
+                after,
+                replay.moves[index],
+                index > 0 ? replay.moves[index - 1].fen : replay.startFen,
+              )
             : null,
         ),
     [evaluations, replay],
@@ -796,6 +814,16 @@ function GameViewer({
   const [muted, setMuted] = useState(readMuted)
   const total = replay?.moves.length ?? 0
   const daily = isDailyGame(game.time_class, game.TimeControl)
+  // How long each move took. A daily game's clock comments already say so.
+  const times = useMemo(
+    () =>
+      daily
+        ? (replay?.moves ?? []).map(
+            (move) => move.clock && formatMoveTime(move.clock),
+          )
+        : moveTimes(replay?.moves ?? [], game.TimeControl),
+    [replay, daily, game.TimeControl],
+  )
   const activeMove = useRef<HTMLButtonElement>(null)
   const moveList = useRef<HTMLOListElement>(null)
 
@@ -960,8 +988,13 @@ function GameViewer({
     fen,
     evaluation,
     judgement:
-      current && evaluation && previousEvaluation
-        ? judgeMove(previousEvaluation, evaluation, current)
+      current && evaluation && previous && previousEvaluation
+        ? judgeMove(
+            previousEvaluation,
+            evaluation,
+            current,
+            placeFen(replay, previous),
+          )
         : null,
     before:
       previous && previousEvaluation
@@ -1372,9 +1405,7 @@ function GameViewer({
                   onClick={() => step(index + 1)}
                 >
                   {move.san}
-                  {daily && move.clock && (
-                    <MoveTime>{formatMoveTime(move.clock)}</MoveTime>
-                  )}
+                  {times[index] && <MoveTime>{times[index]}</MoveTime>}
                 </MoveButton>
               </li>
             )
