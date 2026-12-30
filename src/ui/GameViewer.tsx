@@ -266,7 +266,7 @@ const fadePiece = keyframes`
 `
 
 // `$own`: framed, as it shows a line of the visitor's and not the game.
-// `$marked`: squares carrying a mark, whose pieces fade to let it show.
+// `$marked`: squares filled by a mark, whose pieces fade to let it show.
 const BoardFrame = styled.div<{ $own: boolean; $marked: Array<string> }>`
   position: relative;
   border-radius: 12px;
@@ -324,11 +324,16 @@ const Jumping = styled.div<{ $arrivals: Array<Arrival> }>`
     )}
 `
 
+// On top of a mark's own colour, which is pale on the dark theme.
+const ON_MARK = 'light-dark(#fff, #14231c)'
+
 // Over the board. A layer of its own, as a size container would hold a
 // dragged piece inside it, and off the pointer.
 const Marks = styled.div`
   position: absolute;
   inset: 0;
+  /* Above the board's arrows (20), which would cross the symbols out. */
+  z-index: 21;
   pointer-events: none;
   /* The marks size their symbols by the board's width. */
   container-type: inline-size;
@@ -341,17 +346,46 @@ const popMark = keyframes`
   }
 `
 
-// A symbol filling a square, over the faded piece on it: how bad the move
-// that landed there was, and on the last move, one on each king: a crown for
-// the winner, how they lost for the loser, and the kind of draw on both.
-// Placed by the square's column and row (0-7 from the top-left as the board
-// is shown).
+// What the engine made of the move: its picture alone, in the top-right corner
+// of the square it landed on, clear of the piece. Placed by the square's
+// column and row (0-7 from the top-left as the board is shown).
+const CornerMark = styled.span<{
+  $column: number
+  $row: number
+  $color: string
+}>`
+  position: absolute;
+  left: ${({ $column }) => ($column + 1) * 12.5 - 5.3}%;
+  top: ${({ $row }) => $row * 12.5 + 0.4}%;
+  width: 5%;
+  aspect-ratio: 1;
+  /* An edge in the square's shade, to tell it from the piece where they
+     touch. */
+  filter: ${({ $color }) => {
+    const edge = `drop-shadow(0 0 0.2cqi light-dark(#fff, ${$color}))`
+    return `${edge} ${edge} ${edge}`
+  }};
+  /* Once the piece has landed. */
+  animation: ${popMark} 0.25s ease-out var(--landing) backwards;
+
+  && {
+    color: ${({ $color }) => `light-dark(${$color}, #14231c)`};
+  }
+
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+`
+
+// At the end of the game, a symbol filling each king's square, over the faded
+// king: a crown for the winner, how they lost for the loser, and the kind of
+// draw on both. Placed as above.
 const SquareMark = styled.span<{
   $column: number
   $row: number
   $color: string
-  // The symbol's colour; white unless said.
-  $ink?: string
 }>`
   position: absolute;
   left: ${({ $column }) => $column * 12.5}%;
@@ -373,7 +407,7 @@ const SquareMark = styled.span<{
   animation: ${popMark} 0.25s ease-out var(--landing) backwards;
 
   && {
-    color: ${({ $ink }) => $ink ?? 'white'};
+    color: white;
   }
 
   svg {
@@ -594,9 +628,6 @@ const Problem = styled.div`
 // The engine's best move.
 const ARROW_COLOR = '#f2b84b'
 
-// On top of a mark's own colour, which is pale on the dark theme.
-const ON_MARK = 'light-dark(#fff, #14231c)'
-
 const LAST_MOVE_STYLE = { background: 'rgba(110, 231, 183, 0.6)' }
 // The piece picked up, and where it can go: a dot, or a ring on a capture.
 const PICKED_STYLE = { background: 'rgba(242, 184, 75, 0.55)' }
@@ -671,6 +702,14 @@ type NextPlace = Place | ((place: Place) => Place)
 
 function squareTint(color: string) {
   return { background: `color-mix(in srgb, ${color} 85%, transparent)` }
+}
+
+// Under a move's mark. Lighter on the light theme, whose mark colours are
+// deep enough to swallow a dark piece.
+function markTint(color: string) {
+  const mix = (share: number) =>
+    `color-mix(in srgb, ${color} ${share}%, transparent)`
+  return { background: `light-dark(${mix(40)}, ${mix(85)})` }
 }
 
 function GameViewer({
@@ -1161,10 +1200,7 @@ function GameViewer({
                 '--landing': `${landing}ms`,
               } as CSSProperties
             }
-            $marked={[
-              ...(moveMark ? [moveMark.square] : []),
-              ...kingMarks.map((mark) => mark.square),
-            ]}
+            $marked={kingMarks.map((mark) => mark.square)}
           >
             <Jumping $arrivals={jumping ? arrivals(jumping, orientation) : []}>
               <Chessboard
@@ -1215,7 +1251,7 @@ function GameViewer({
                       [current.to]: LAST_MOVE_STYLE,
                     }),
                     ...(moveMark && {
-                      [moveMark.square]: squareTint(moveMark.color),
+                      [moveMark.square]: markTint(moveMark.color),
                     }),
                     // After the last move's highlight, so a king that just
                     // moved still shows its result colour.
@@ -1238,17 +1274,16 @@ function GameViewer({
             </Jumping>
             <Marks>
               {moveMark && (
-                <SquareMark
+                <CornerMark
                   key={fen}
                   $column={moveMark.column}
                   $row={moveMark.row}
                   $color={moveMark.color}
-                  $ink={ON_MARK}
                   role="img"
                   aria-label={`${current?.san}: ${moveMark.label}`}
                 >
                   <JudgementIcon judgement={moveMark.judgement} />
-                </SquareMark>
+                </CornerMark>
               )}
               {kingMarks.map((mark) => (
                 <SquareMark
