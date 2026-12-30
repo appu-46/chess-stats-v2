@@ -740,7 +740,12 @@ function GameViewer({
         .slice(1)
         .map((after, index) =>
           replay
-            ? judgeMove(evaluations[index], after, replay.moves[index])
+            ? judgeMove(
+                evaluations[index],
+                after,
+                replay.moves[index],
+                index > 0 ? replay.moves[index - 1].fen : replay.startFen,
+              )
             : null,
         ),
     [evaluations, replay],
@@ -983,8 +988,13 @@ function GameViewer({
     fen,
     evaluation,
     judgement:
-      current && evaluation && previousEvaluation
-        ? judgeMove(previousEvaluation, evaluation, current)
+      current && evaluation && previous && previousEvaluation
+        ? judgeMove(
+            previousEvaluation,
+            evaluation,
+            current,
+            placeFen(replay, previous),
+          )
         : null,
     before:
       previous && previousEvaluation

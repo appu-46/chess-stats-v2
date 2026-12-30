@@ -104,11 +104,13 @@ describe('reportGame', () => {
     ])
     expect(report.black.accuracy).toBeCloseTo(100)
     expect(report.black.counts).toEqual({
+      brilliant: 0,
       inaccuracy: 0,
       mistake: 0,
       blunder: 0,
     })
     expect(report.white.counts).toEqual({
+      brilliant: 0,
       inaccuracy: 1,
       mistake: 0,
       blunder: 1,

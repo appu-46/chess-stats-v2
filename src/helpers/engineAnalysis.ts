@@ -6,6 +6,7 @@
 // marks and accuracies read much like the ones there. They won't match
 // exactly, as the engine there searches deeper.
 import { Chess } from 'chess.js'
+import { materialOffered } from './brilliant'
 import type { ReplayMove } from './gameReplay'
 
 export type Side = 'white' | 'black'
@@ -21,12 +22,17 @@ export interface Evaluation {
   line: Array<string>
 }
 
-export type Judgement = 'inaccuracy' | 'mistake' | 'blunder'
+export type Judgement = 'brilliant' | 'inaccuracy' | 'mistake' | 'blunder'
 
 export const JUDGEMENTS: Record<
   Judgement,
   { label: string; plural: string; color: string }
 > = {
+  brilliant: {
+    label: 'Brilliant',
+    plural: 'Brilliant moves',
+    color: 'light-dark(#0b7391, #86e1f7)',
+  },
   inaccuracy: {
     label: 'Inaccuracy',
     plural: 'Inaccuracies',
@@ -114,15 +120,48 @@ function winPercentLost(
   return side === 'white' ? lost : -lost
 }
 
-// null for a move that was fine.
+// Whether a move is the one the engine would have played.
+function isChoice(
+  before: Evaluation,
+  move: Pick<ReplayMove, 'from' | 'to'>,
+): boolean {
+  return before.line.at(0)?.slice(0, 4) === move.from + move.to
+}
+
+// A sacrifice that works: it offers at least a rook for a knight, is as good
+// as the engine's choice, and leaves the player no worse than level. In a
+// game already won it only counts when it forces mate.
+function isBrilliant(
+  before: Evaluation,
+  after: Evaluation,
+  move: Pick<ReplayMove, 'from' | 'to' | 'color'>,
+  fen: string,
+): boolean {
+  const side = move.color === 'w' ? 'white' : 'black'
+  const chance = (evaluation: Evaluation) =>
+    side === 'white' ? winPercent(evaluation) : 100 - winPercent(evaluation)
+  // The score wobbles a little from one look to the next. That mustn't take
+  // the mark off the engine's own choice, so it gets more leeway.
+  const allowed = isChoice(before, move) ? 5 : 2
+  if (winPercentLost(before, after, side) >= allowed || chance(after) < 45)
+    return false
+  const mates = after.mate?.winner === side
+  if (chance(before) > 90 && !mates) return false
+  return materialOffered(fen, move) >= (mates ? 3 : 2)
+}
+
+// null for a move that was fine. `fen` is the position it was played in;
+// without it, no move is found brilliant.
 export function judgeMove(
   before: Evaluation,
   after: Evaluation,
   move: Pick<ReplayMove, 'from' | 'to' | 'color'>,
+  fen?: string,
 ): Judgement | null {
+  if (fen && isBrilliant(before, after, move, fen)) return 'brilliant'
   // The engine's own choice is never a mistake, even when a look one move
   // further on changed its mind about the position.
-  if (before.line.at(0)?.slice(0, 4) === move.from + move.to) return null
+  if (isChoice(before, move)) return null
   const lost = winPercentLost(
     before,
     after,
@@ -187,7 +226,7 @@ export function reportGame(
   const size = Math.max(2, Math.min(8, Math.floor(moves.length / 10)))
 
   function report(side: Side): SideReport {
-    const counts = { inaccuracy: 0, mistake: 0, blunder: 0 }
+    const counts = { brilliant: 0, inaccuracy: 0, mistake: 0, blunder: 0 }
     let weighted = 0
     let weights = 0
     let inverses = 0
@@ -196,7 +235,12 @@ export function reportGame(
       if ((move.color === 'w' ? 'white' : 'black') !== side) return
       const before = evaluations[index]
       const after = evaluations[index + 1]
-      const judgement = judgeMove(before, after, move)
+      const judgement = judgeMove(
+        before,
+        after,
+        move,
+        index > 0 ? moves[index - 1].fen : undefined,
+      )
       if (judgement) counts[judgement]++
 
       const end = Math.max(size, index + 2)
