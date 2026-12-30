@@ -6,6 +6,7 @@ import {
   formatMoveTime,
   gameEnding,
   kingSquares,
+  moveTimes,
 } from './gameReplay'
 
 const PGN = `[Event "Live Chess"]
@@ -123,5 +124,38 @@ describe('formatMoveTime', () => {
     expect(formatMoveTime('0:03:10.5')).toBe('3m 11s')
     expect(formatMoveTime('0:00:04.4')).toBe('4s')
     expect(formatMoveTime('0:00:00')).toBe('0s')
+  })
+})
+
+describe('moveTimes', () => {
+  const times = (clocks: Array<string>, control: string) => {
+    const sans = ['e4', 'e5', 'Nf3', 'Nc6']
+    const pgn = clocks
+      .map(
+        (clock, i) =>
+          `${Math.floor(i / 2) + 1}${i % 2 ? '...' : '.'} ${sans[i]} ${clock && `{[%clk ${clock}]}`}`,
+      )
+      .join(' ')
+    return moveTimes(buildReplay(pgn).moves, control)
+  }
+
+  it('takes each clock from the same player’s last one', () => {
+    expect(
+      times(['0:02:58.6', '0:03:00', '0:02:46.6', '0:01:55'], '180'),
+    ).toEqual(['1.4s', '0s', '12s', '1m 5s'])
+  })
+
+  it('counts the increment', () => {
+    expect(
+      times(['0:03:01', '0:02:59', '0:02:58', '0:03:01'], '180+2'),
+    ).toEqual(['1s', '3s', '5s', '0s'])
+  })
+
+  it('leaves out what it cannot tell', () => {
+    const clocks = ['0:02:58', '0:02:57', '0:03:10', '0:02:50']
+    // White's clock went up: time was added.
+    expect(times(clocks, '180')).toEqual(['2s', '3s', null, '7s'])
+    expect(times(clocks, '')).toEqual([null, null, null, null])
+    expect(times(['', '', '', ''], '180')).toEqual([null, null, null, null])
   })
 })

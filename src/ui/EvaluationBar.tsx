@@ -12,7 +12,7 @@ import type { Evaluation, Side } from '../helpers/engineAnalysis'
 const GLIDE = '0.55s cubic-bezier(0.22, 1, 0.36, 1)'
 
 // The room it takes beside the board, gap included.
-export const BAR_ROOM = '2.6rem'
+export const BAR_ROOM = '3.1rem'
 
 const COLORS: Record<Side, string> = {
   white: '#bdf3da, #e9fff5',
@@ -25,7 +25,7 @@ const Slot = styled.div`
   top: 0;
   bottom: 0;
   left: calc(100% + 0.5rem);
-  width: 2.1rem;
+  width: 2.6rem;
 
   @media (max-width: 768px) {
     position: relative;
@@ -38,7 +38,7 @@ const Slot = styled.div`
 
 const Rail = styled.div<{ $side: Side }>`
   position: absolute;
-  inset: 0 0.75rem;
+  inset: 0 1rem;
   display: flex;
   align-items: flex-end;
   border-radius: 999px;
@@ -82,12 +82,12 @@ const Score = styled.span<{ $waiting: boolean }>`
   position: absolute;
   bottom: var(--share);
   left: 50%;
-  min-width: 2.1rem;
+  min-width: 2.6rem;
   padding: 0.15rem 0.2rem;
   border-radius: 999px;
   text-align: center;
   white-space: nowrap;
-  font-size: 0.68rem;
+  font-size: 0.86rem;
   font-weight: 700;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
@@ -108,8 +108,8 @@ const Score = styled.span<{ $waiting: boolean }>`
     bottom: 50%;
     left: var(--share);
     transform: translate(calc(-1 * var(--share)), 50%);
-    min-width: 2.9rem;
-    font-size: 0.75rem;
+    min-width: 3.1rem;
+    font-size: 0.86rem;
 
     && {
       transition:
