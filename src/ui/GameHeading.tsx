@@ -25,19 +25,21 @@ const Details = styled.span`
   opacity: 0.75;
 `
 
-// "Blitz · 3+2", "Daily · 3 days per move", or just the class when the
-// platform's own names aren't known (a pasted PGN).
+// "Blitz · 3+2", "Daily · 3 days per move", or as much of that as is
+// known: a pasted PGN doesn't name the class.
 function timeFormat(game: TransformedGame, platform: Platform | null) {
+  const daily = isDailyGame(game.time_class, game.TimeControl)
   const label =
     (platform &&
       getTimeControls(platform).find(
         (entry) => entry.timeClass === game.time_class,
       )?.label) ||
+    (daily ? 'Daily' : '') ||
     game.time_class.charAt(0).toUpperCase() + game.time_class.slice(1)
   const control = formatTimeControl(game.TimeControl)
-  if (isDailyGame(game.time_class, game.TimeControl))
-    return `${label} · ${control} per move`
-  return control === '—' ? label : `${label} · ${control}`
+  return [label, daily ? `${control} per move` : control === '—' ? '' : control]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 function GameHeading({
