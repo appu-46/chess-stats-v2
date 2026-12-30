@@ -1,5 +1,5 @@
 // What the engine says about the position on the board: whether the move
-// that led to it was a mistake, who is better, and the best line from here.
+// that led to it was brilliant or a mistake, who is better, and the best line from here.
 // The line's moves are buttons that play it out on the board.
 import { useMemo } from 'react'
 import styled from 'styled-components'
@@ -83,7 +83,7 @@ function PositionNote({
   }, [fen, evaluation])
   const better = useMemo(
     () =>
-      judgement && before
+      judgement && judgement !== 'brilliant' && before
         ? lineToSans(before.fen, before.evaluation.line, 1).at(0)
         : undefined,
     [judgement, before],
@@ -97,6 +97,7 @@ function PositionNote({
             <JudgementIcon judgement={judgement} />
             {JUDGEMENTS[judgement].label}.
           </Verdict>
+          {judgement === 'brilliant' && ' A sacrifice that works.'}
           {better && (
             <>
               {' '}
