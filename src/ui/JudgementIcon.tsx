@@ -1,7 +1,7 @@
-// What a move was, as a picture: a diamond for a brilliant one, off target for an inaccuracy, a banana
-// peel for a mistake, a bomb for a blunder. Takes the colour of the text around
-// it, which JUDGEMENTS gives for each.
-import { TbBombFilled, TbDiamondFilled, TbTargetOff } from 'react-icons/tb'
+// What a move was, as a picture: a light bulb for a brilliant one, off target
+// for an inaccuracy, a banana peel for a mistake, a bomb for a blunder. Takes
+// the colour of the text around it, which JUDGEMENTS gives for each.
+import { TbBombFilled, TbBulbFilled, TbTargetOff } from 'react-icons/tb'
 import type { SVGProps } from 'react'
 import type { Judgement } from '../helpers/engineAnalysis'
 
@@ -22,7 +22,7 @@ function BananaPeel({ size, ...props }: IconProps) {
 }
 
 const ICONS = {
-  brilliant: TbDiamondFilled,
+  brilliant: TbBulbFilled,
   inaccuracy: TbTargetOff,
   mistake: BananaPeel,
   blunder: TbBombFilled,

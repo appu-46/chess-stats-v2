@@ -31,7 +31,7 @@ export const JUDGEMENTS: Record<
   brilliant: {
     label: 'Brilliant',
     plural: 'Brilliant moves',
-    color: 'light-dark(#0b7391, #86e1f7)',
+    color: 'light-dark(#6d3fd1, #c4a7ff)',
   },
   inaccuracy: {
     label: 'Inaccuracy',
